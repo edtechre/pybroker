@@ -402,7 +402,7 @@ def test_buy_when_existing_short_position():
         type="long",
     )
     assert len(portfolio.trades) == 1
-    expected_return_pct = (FILL_PRICE_3 / FILL_PRICE_1 - 1) * 100
+    expected_return_pct = (1 - FILL_PRICE_1 / FILL_PRICE_3) * 100
     assert_trade(
         trade=portfolio.trades[0],
         type="short",
@@ -470,7 +470,7 @@ def test_buy_when_existing_short_and_not_enough_cash():
         long_positions_len=0,
     )
     assert len(portfolio.trades) == 1
-    expected_return_pct = (entry_price / exit_price - 1) * 100
+    expected_return_pct = (1 - exit_price / entry_price) * 100
     assert_trade(
         trade=portfolio.trades[0],
         type="short",
@@ -1446,7 +1446,7 @@ def test_cover_when_all_shares(fill_price, limit_price):
         long_positions_len=0,
     )
     assert len(portfolio.trades) == 1
-    expected_return_pct = (FILL_PRICE_3 / fill_price - 1) * 100
+    expected_return_pct = (1 - fill_price / FILL_PRICE_3) * 100
     assert_trade(
         trade=portfolio.trades[0],
         type="short",
@@ -1465,6 +1465,21 @@ def test_cover_when_all_shares(fill_price, limit_price):
         mae=0,
         mfe=FILL_PRICE_3 - fill_price,
     )
+
+
+def test_cover_return_pct_is_relative_to_entry_price():
+    portfolio = Portfolio(CASH)
+    entry_price = Decimal(100)
+    exit_price = Decimal(125)
+    portfolio.sell(DATE_1, SYMBOL_1, SHARES_1, entry_price)
+    portfolio.incr_bars()
+    portfolio.buy(DATE_2, SYMBOL_1, SHARES_1, exit_price)
+    assert len(portfolio.trades) == 1
+    trade = portfolio.trades[0]
+    # Shorted at 100 and covered at 125, so 25 is lost on every 100 sold.
+    assert trade.pnl == -25 * SHARES_1
+    assert trade.return_pct == -25
+    assert trade.return_pct == trade.pnl / (entry_price * SHARES_1) * 100
 
 
 def test_cover_when_partial_shares():
@@ -1517,7 +1532,7 @@ def test_cover_when_partial_shares():
         type="short",
     )
     assert len(portfolio.trades) == 1
-    expected_return_pct = (FILL_PRICE_3 / FILL_PRICE_1 - 1) * 100
+    expected_return_pct = (1 - FILL_PRICE_1 / FILL_PRICE_3) * 100
     assert_trade(
         trade=portfolio.trades[0],
         type="short",
@@ -1593,7 +1608,7 @@ def test_cover_when_multiple_entries():
     )
     assert len(portfolio.trades) == 2
     expected_trade_pnl_1 = (FILL_PRICE_3 - FILL_PRICE_1) * SHARES_1
-    expected_return_pct = (FILL_PRICE_3 / FILL_PRICE_1 - 1) * 100
+    expected_return_pct = (1 - FILL_PRICE_1 / FILL_PRICE_3) * 100
     assert_trade(
         trade=portfolio.trades[0],
         type="short",
@@ -1650,7 +1665,7 @@ def test_cover_when_not_enough_cash():
         DATE_2, SYMBOL_1, SHARES_1, buy_fill_price, buy_limit_price
     )
     expected_pnl = (sell_fill_price - buy_fill_price) * short_shares
-    expected_return_pct = (sell_fill_price / buy_fill_price - 1) * 100
+    expected_return_pct = (1 - buy_fill_price / sell_fill_price) * 100
     assert_order(
         order=short_order,
         date=DATE_1,
@@ -1802,7 +1817,7 @@ def test_exit_position():
         exit=FILL_PRICE_4,
         shares=SHARES_2,
         pnl=short_pnl,
-        return_pct=(FILL_PRICE_3 / FILL_PRICE_4 - 1) * 100,
+        return_pct=(1 - FILL_PRICE_4 / FILL_PRICE_3) * 100,
         bars=1,
         pnl_per_bar=short_pnl,
         agg_pnl=short_pnl + long_pnl,
@@ -2567,7 +2582,7 @@ def test_trigger_short_bar_stop():
         exit=expected_fill_price,
         shares=SHARES_1,
         pnl=expected_pnl,
-        return_pct=(entry_price / expected_fill_price - 1) * 100,
+        return_pct=(1 - expected_fill_price / entry_price) * 100,
         agg_pnl=expected_pnl,
         bars=1,
         pnl_per_bar=expected_pnl,
@@ -2662,7 +2677,7 @@ def test_trigger_short_loss_stop(percent, points, expected_fill_price):
         exit=expected_fill_price,
         shares=SHARES_1,
         pnl=expected_pnl,
-        return_pct=(entry_price / expected_fill_price - 1) * 100,
+        return_pct=(1 - expected_fill_price / entry_price) * 100,
         agg_pnl=expected_pnl,
         bars=1,
         pnl_per_bar=expected_pnl,
@@ -2757,7 +2772,7 @@ def test_trigger_short_profit_stop(percent, points, expected_fill_price):
         exit=expected_fill_price,
         shares=SHARES_1,
         pnl=expected_pnl,
-        return_pct=(entry_price / expected_fill_price - 1) * 100,
+        return_pct=(1 - expected_fill_price / entry_price) * 100,
         agg_pnl=expected_pnl,
         bars=1,
         pnl_per_bar=expected_pnl,
@@ -2861,7 +2876,7 @@ def test_trigger_short_trailing_stop(percent, points, expected_fill_price):
         exit=expected_fill_price,
         shares=SHARES_1,
         pnl=expected_pnl,
-        return_pct=(entry_price / expected_fill_price - 1) * 100,
+        return_pct=(1 - expected_fill_price / entry_price) * 100,
         agg_pnl=expected_pnl,
         bars=3,
         pnl_per_bar=expected_pnl / 3,

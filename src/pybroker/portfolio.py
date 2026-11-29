@@ -1098,7 +1098,7 @@ class Portfolio:
         self._short_entry_notional -= entry_amount
         pos._clamp_unmarked()
         pnl_per_bar = entry_pnl if not entry.bars else entry_pnl / entry.bars
-        return_pct = ((entry.price / fill_price) - 1) * 100
+        return_pct = (1 - (fill_price / entry.price)) * 100
         pnl = entry.price - fill_price
         mae = pnl if pnl < 0 and pnl < entry.mae else entry.mae
         mfe = pnl if pnl > 0 and pnl > entry.mfe else entry.mfe
