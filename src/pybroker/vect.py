@@ -1605,8 +1605,6 @@ def reactivity(
     highest = high[first_volume]
     smoothed_range = highest - lowest
     smoothed_volume = volume[first_volume]
-    if smoothed_range == 0:
-        return output
     if first_volume + 1 >= n or first_volume + lookback >= n:
         return output
     for i in range(first_volume + 1, first_volume + lookback):
@@ -1630,6 +1628,14 @@ def reactivity(
             alpha * (highest - lowest) + (1.0 - alpha) * smoothed_range
         )
         smoothed_volume = alpha * volume[i] + (1.0 - alpha) * smoothed_volume
+        if smoothed_range == 0.0:
+            # Bars with no range leave nothing to react to. Numba raises
+            # ZeroDivisionError here rather than yielding inf, which would
+            # abort a backtest on a run of flat bars; report no reaction
+            # instead. Only this bar is skipped: bailing out of the whole
+            # series on a flat first bar zeroed every later reading too.
+            output[i] = 0.0
+            continue
         aspect_ratio = (highest - lowest) / smoothed_range
         if volume[i] > 0.0 and smoothed_volume > 0.0:
             aspect_ratio /= volume[i] / smoothed_volume
