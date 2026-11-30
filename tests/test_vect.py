@@ -3159,6 +3159,34 @@ def test_reactivity_alpha_stays_a_valid_ema_coefficient():
             assert values.min() >= -50 and values.max() <= 50
 
 
+def test_reactivity_flat_first_bar_does_not_zero_the_series():
+    """A first bar with no range seeds the smoothed range at zero. Returning
+    early on that zeroed the whole series, although every later bar has a
+    range to measure."""
+    _, high, low, close, volume = _ohlcv()
+    high[0] = low[0] = close[0]
+    lookback = 5
+    values = np.asarray(reactivity(high, low, close, volume, lookback))
+    assert np.all(np.isfinite(values))
+    assert np.all(values[lookback:] != 0.0)
+
+
+@pytest.mark.parametrize("lookback, smoothing", [(1, 1.0), (5, 0.0), (5, 0.1)])
+def test_reactivity_is_zero_on_a_flat_window(lookback, smoothing):
+    """With an EMA coefficient of 1 the smoothed range is the window's own
+    range, so a run of flat bars makes it exactly zero and the division
+    raised ZeroDivisionError."""
+    _, high, low, close, volume = _ohlcv()
+    start, end = 100, 100 + lookback + 3
+    high[start:end] = low[start:end] = close[start:end] = close[start]
+    values = np.asarray(
+        reactivity(high, low, close, volume, lookback, smoothing)
+    )
+    assert np.all(np.isfinite(values))
+    np.testing.assert_allclose(values[start + lookback : end], 0.0, atol=0)
+    assert np.all(values[end + lookback :] != 0.0)
+
+
 def test_cubic_trend_is_not_the_linear_trend():
     """_legendre_3's degree-3 basis degenerates at lookback 3, so cubic_trend
     silently returned linear_trend."""
