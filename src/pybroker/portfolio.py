@@ -578,6 +578,7 @@ class Portfolio:
         self.position_bars: deque[PositionBar] = deque()
         self._metrics_bars: list[PortfolioBar] = []
         self._wins: Decimal = Decimal()
+        self._losses: Decimal = Decimal()
         self._cached_long_mv: Optional[Decimal] = None
         self._cached_short_mv: Optional[Decimal] = None
         self._logger = StaticScope.instance().logger
@@ -617,7 +618,7 @@ class Portfolio:
     def loss_rate(self) -> Decimal:
         if not self.trades:
             return Decimal()
-        return Decimal(1) - self.win_rate
+        return self._losses / len(self.trades)
 
     def _calculate_fees(
         self,
@@ -764,6 +765,8 @@ class Portfolio:
         self.trades.append(trade)
         if pnl > 0:
             self._wins += 1
+        elif pnl < 0:
+            self._losses += 1
 
     def _invalidate_mv_cache(self):
         self._cached_long_mv = None
