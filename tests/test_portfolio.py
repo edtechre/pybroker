@@ -3755,6 +3755,19 @@ def test_win_loss_rate():
     assert portfolio.loss_rate == Decimal("0.5")
 
 
+def test_win_loss_rate_breakeven_trade_is_not_a_loss():
+    portfolio = Portfolio(CASH)
+    portfolio.buy(DATE_1, SYMBOL_1, SHARES_1, FILL_PRICE_1, limit_price=None)
+    portfolio.buy(DATE_1, SYMBOL_2, SHARES_1, FILL_PRICE_1, limit_price=None)
+    portfolio.incr_bars()
+    portfolio.sell(DATE_2, SYMBOL_1, SHARES_1, FILL_PRICE_2, limit_price=None)
+    portfolio.sell(DATE_2, SYMBOL_2, SHARES_1, FILL_PRICE_1, limit_price=None)
+    assert [trade.pnl > 0 for trade in portfolio.trades] == [True, False]
+    assert portfolio.trades[1].pnl == 0
+    assert portfolio.win_rate == Decimal("0.5")
+    assert portfolio.loss_rate == 0
+
+
 def test_incr_ids():
     portfolio = Portfolio(CASH)
     buy_order = portfolio.buy(
