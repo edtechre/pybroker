@@ -1991,6 +1991,14 @@ def test_indicators(fn, args, expected_length):
             stochastic_rsi,
             {
                 "values": np.random.rand(1_000),
+                "rsi_lookback": 1,
+                "sto_lookback": 5,
+            },
+        ),
+        (
+            stochastic_rsi,
+            {
+                "values": np.random.rand(1_000),
                 "rsi_lookback": 5,
                 "sto_lookback": 0,
             },

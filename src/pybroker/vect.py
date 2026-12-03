@@ -628,7 +628,8 @@ def stochastic_rsi(
     Returns:
         :class:`numpy.ndarray` of computed values.
     """
-    assert rsi_lookback > 0
+    # The RSI seed averages rsi_lookback - 1 changes, so 1 divides by zero.
+    assert rsi_lookback > 1
     assert sto_lookback > 0
     assert smoothing >= 0
     n = len(values)
