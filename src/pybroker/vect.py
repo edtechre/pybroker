@@ -1694,8 +1694,15 @@ def price_volume_fit(
             y_diff = np.log(close[k]) - y_mean
             xss += x_diff * x_diff
             xy += x_diff * y_diff
-        coef = xy / (xss + 1.0e-30)
-        output[i] = 100.0 * normal_cdf(scale * coef) - 50.0
+        # Relative, as in _deviation: on a window of identical volumes the
+        # spread of log volume is float rounding noise rather than a true
+        # zero, and dividing by it swung the reading between -50 and 50.
+        tol = 1.0e-12 * (1.0 + np.fabs(x_mean))
+        if xss > lookback * tol * tol:
+            coef = xy / (xss + 1.0e-30)
+            output[i] = 100.0 * normal_cdf(scale * coef) - 50.0
+        else:
+            output[i] = 0.0
     return output
 
 

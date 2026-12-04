@@ -3137,6 +3137,16 @@ def test_deviation_is_zero_on_a_flat_window(fn):
     np.testing.assert_allclose(np.asarray(fn(values, lookback)), 0.0, atol=0)
 
 
+def test_price_volume_fit_is_zero_on_constant_volume():
+    """Log volume has no spread on a window of identical volumes, so the
+    slope is undefined. Its spread is float rounding noise rather than a true
+    zero, and dividing by it swung the reading between -50 and 50."""
+    close = np.ascontiguousarray(np.linspace(100.0, 120.0, 40))
+    volume = np.ascontiguousarray(np.full(40, 1000.0))
+    values = np.asarray(price_volume_fit(close, volume, 10))
+    np.testing.assert_allclose(values, 0.0, atol=0)
+
+
 def test_delta_on_balance_volume_emits_no_undifferenced_levels():
     """The bars below the differenced front are levels that were never
     differenced, and used to be left in among genuine deltas."""
