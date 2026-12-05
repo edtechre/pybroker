@@ -531,6 +531,8 @@ def macd(
     assert scale > 0
     n = len(close)
     output = np.zeros(n)
+    if not n:
+        return output
     long_alpha = 2.0 / (long_length + 1.0)
     short_alpha = 2.0 / (short_length + 1.0)
     long_sum = short_sum = close[0]
@@ -1033,6 +1035,8 @@ def _aroon(
     assert lookback > 0
     n = len(high)
     output = np.zeros(n)
+    if not n:
+        return output
     if aroon_type == "up" or aroon_type == "down":
         output[0] = 50
     elif aroon_type == "diff":
@@ -1347,6 +1351,8 @@ def price_intensity(
     if smoothing < 1:
         smoothing = 1
     output = np.zeros(n)
+    if not n:
+        return output
     denom = high[0] - low[0]
     if denom < 1.0e-60:
         denom = 1.0e-60
@@ -1586,6 +1592,8 @@ def reactivity(
     assert smoothing >= 0
     assert scale > 0
     n = len(close)
+    if not n:
+        return np.zeros(0)
     front_bad = lookback
     for first_volume in range(n):
         if volume[first_volume] > 0:

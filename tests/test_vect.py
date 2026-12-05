@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 import re
 from pybroker.vect import (
+    _aroon,
     adx,
     aroon_diff,
     aroon_down,
@@ -222,6 +223,30 @@ def test_atr_when_prev_close_gaps_outside_bar_range():
 def test_atr_when_empty_then_empty():
     empty = np.array([])
     assert not len(atr(empty, empty, empty, 5))
+
+
+@pytest.mark.parametrize(
+    "fn, args",
+    [
+        (_aroon, (np.array([]), np.array([]), 10, "up")),
+        (_aroon, (np.array([]), np.array([]), 10, "down")),
+        (_aroon, (np.array([]), np.array([]), 10, "diff")),
+        (macd, (np.array([]), np.array([]), np.array([]), 2, 4)),
+        (
+            price_intensity,
+            (np.array([]), np.array([]), np.array([]), np.array([])),
+        ),
+        (
+            reactivity,
+            (np.array([]), np.array([]), np.array([]), np.array([]), 5),
+        ),
+    ],
+)
+def test_empty_input_does_not_index_element_zero(fn, args):
+    # The compiled kernels skip bounds checks, so touching element 0 of an
+    # empty array there is a silent out-of-bounds read or write. The Python
+    # body of the same kernel raises IndexError on that access.
+    assert not len(fn.py_func(*args))
 
 
 @pytest.mark.parametrize(
