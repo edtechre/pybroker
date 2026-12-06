@@ -228,7 +228,14 @@ class YQuery(DataSource):
             # check downstream.
             return pd.DataFrame(columns=_CANONICAL_COLUMNS)
         df = df.reset_index()
-        df[DataCol.DATE.value] = pd.to_datetime(df[DataCol.DATE.value])
+        dates = df[DataCol.DATE.value]
+        try:
+            df[DataCol.DATE.value] = pd.to_datetime(dates)
+        except ValueError:
+            # Intraday bars come back in each exchange's own timezone, so
+            # symbols from different exchanges leave mixed offsets in one
+            # column that only convert as UTC.
+            df[DataCol.DATE.value] = pd.to_datetime(dates, utc=True)
         df = df[
             [
                 DataCol.SYMBOL.value,

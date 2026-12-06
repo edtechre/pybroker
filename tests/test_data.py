@@ -1080,6 +1080,32 @@ class TestYQuery:
             ):
                 yq.query(symbols, START_DATE, END_DATE, "90m")
 
+    @pytest.mark.usefixtures("setup_ds_cache")
+    def test_query_when_intraday_mixed_timezones(self):
+        yq = YQuery()
+        ny = pd.Timestamp("2026-11-02 09:30", tz="America/New_York")
+        tokyo = pd.Timestamp("2026-11-04 09:00", tz="Asia/Tokyo")
+        history_df = pd.DataFrame(
+            {
+                "open": [1.0, 10.0],
+                "high": [2.0, 20.0],
+                "low": [0.5, 5.0],
+                "close": [1.5, 15.0],
+                "volume": [100, 200],
+            },
+            index=pd.MultiIndex.from_arrays(
+                [["A", "B"], pd.Index([ny, tokyo], dtype=object)],
+                names=["symbol", "date"],
+            ),
+        )
+        with mock.patch.object(Ticker, "history", return_value=history_df):
+            df = yq.query(["A", "B"], START_DATE, END_DATE, "1h")
+        assert len(df) == 2
+        assert str(df["date"].dt.tz) == "UTC"
+        dates = dict(zip(df["symbol"], df["date"]))
+        assert dates["A"] == ny
+        assert dates["B"] == tokyo
+
 
 class TestExtDataEdgeCases:
     """Empty results and mixed schemas from the extension data sources."""
