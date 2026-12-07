@@ -317,7 +317,7 @@ def _bca_boot_conf_sharpe(
             total += value
         std = (sum_sq / n) ** 0.5
         param = 0.0
-        if std != 0:
+        if std > 1.0e-12 * np.fabs(mean):
             param = mean / std
         boot[i - 1] = param
         if param < theta_hat:
@@ -329,7 +329,7 @@ def _bca_boot_conf_sharpe(
         sum_sq += diff * diff
     std = (sum_sq / n) ** 0.5
     param = 0.0
-    if std != 0:
+    if std > 1.0e-12 * np.fabs(mean):
         param = mean / std
     boot[n_boot - 1] = param
     if param < theta_hat:
@@ -470,10 +470,14 @@ def sharpe_ratio(
     n = len(returns)
     if not n:
         return 0.0
+    mean = np.mean(returns)
     std = np.std(returns)
-    if std == 0:
+    # Relative, not ``== 0``: identical returns leave float rounding noise in
+    # the std, and dividing by it reported a Sharpe near 1e16 or 0 depending
+    # only on how many bars there were.
+    if std <= 1.0e-12 * np.fabs(mean):
         return 0.0
-    sr = np.mean(returns) / std
+    sr = mean / std
     if obs is not None:
         sr *= np.sqrt(obs)
     return float(sr)

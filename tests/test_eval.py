@@ -229,6 +229,9 @@ def test_profit_factor(values, expected_pf):
             0.16744367165578425 * np.sqrt(252),
         ),
         ([1, 1, 1, 1], None, 0),
+        # std of identical returns is rounding noise here, not 0.
+        ([0.1, 0.1, 0.1], None, 0),
+        ([0.01] * 10, 252, 0),
         ([1], None, 0),
         ([], None, 0),
     ],
@@ -236,6 +239,11 @@ def test_profit_factor(values, expected_pf):
 def test_sharpe_ratio(values, obs, expected_sharpe):
     sharpe = sharpe_ratio(np.array(values), obs)
     assert truncate(sharpe, 6) == truncate(expected_sharpe, 6)
+
+
+def test_conf_sharpe_ratio_when_constant_returns_then_zero():
+    intervals = conf_sharpe_ratio(np.full(10, 0.1), 100)
+    assert intervals == BootConfIntervals(0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 
 
 @pytest.mark.parametrize(
