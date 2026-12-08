@@ -605,6 +605,11 @@ def test_max_wins_losses(values, expected_wins, expected_losses):
         ([-1], 0),
         ([1, 1, 1, 1, 1], 0),
         ([0, 0, 0, 0, 0], 0),
+        # A flat curve whose mean is not exact leaves rounding noise in
+        # both sums of squares.
+        ([100000.37] * 253, 0),
+        ([0.1] * 50, 0),
+        ([12345.67] * 50, 0),
         ([], 0),
     ],
 )

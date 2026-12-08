@@ -1160,6 +1160,11 @@ def r_squared(values: NDArray[np.float64]) -> float:
     n = len(values)
     if not n:
         return 0
+    # A flat curve has nothing to explain. Its sums of squares are rounding
+    # noise when the mean is inexact, and their ratio came out anywhere from
+    # -11 to 1 depending only on the value and the bar count.
+    if np.max(values) == np.min(values):
+        return 0
     x = np.arange(n)
     try:
         coeffs = np.polyfit(x, values, 1)
