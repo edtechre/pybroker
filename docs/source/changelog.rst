@@ -2,6 +2,35 @@
 Changelog
 #########
 
+2.0.4
+=====
+
+* Fixes `annual_total_return_percent <https://www.pybroker.com/en/latest/reference/pybroker.eval.html#pybroker.eval.annual_total_return_percent>`_ returning ``NaN`` when the account is wiped out; it now returns ``-100.0``.
+
+* Fixes a callable `fee_mode <https://www.pybroker.com/en/latest/reference/pybroker.config.html#pybroker.config.StrategyConfig.fee_mode>`_ not being charged when ``fee_amount`` is ``None``.
+
+* Fixes `YFinance <https://www.pybroker.com/en/latest/reference/pybroker.data.html#pybroker.data.YFinance>`_ and `YQuery <https://www.pybroker.com/en/latest/reference/pybroker.ext.data.html#pybroker.ext.data.YQuery>`_ queries excluding the ``end_date`` bar; both now include it.
+
+* Fixes `YFinance <https://www.pybroker.com/en/latest/reference/pybroker.data.html#pybroker.data.YFinance>`_ queries for multiple symbols returning NaN-padded rows for dates not shared by all symbols; the padding rows are now dropped.
+
+* Fixes `YQuery <https://www.pybroker.com/en/latest/reference/pybroker.ext.data.html#pybroker.ext.data.YQuery>`_ raising a timezone error when the response mixes timezone-aware and timezone-naive dates; all dates are now converted to UTC.
+
+* Fixes `short trade <https://www.pybroker.com/en/latest/reference/pybroker.portfolio.html#pybroker.portfolio.Trade>`_ ``return_pct`` being computed against the exit price instead of the entry price.
+
+* Fixes `loss_rate <https://www.pybroker.com/en/latest/reference/pybroker.eval.html#pybroker.eval.EvalMetrics.loss_rate>`_ counting breakeven trades as losses; they are now excluded.
+
+* Fixes `reactivity <https://www.pybroker.com/en/latest/reference/pybroker.indicator.html#pybroker.indicator.reactivity>`_ going to zero when a bar has no price range; it now retains the previous non-zero value.
+
+* Fixes `stochastic_rsi <https://www.pybroker.com/en/latest/reference/pybroker.indicator.html#pybroker.indicator.stochastic_rsi>`_ accepting an ``rsi_lookback`` of 1, which produced a division by zero; it now raises ``ValueError``.
+
+* Fixes `aroon_up <https://www.pybroker.com/en/latest/reference/pybroker.indicator.html#pybroker.indicator.aroon_up>`_, `macd <https://www.pybroker.com/en/latest/reference/pybroker.indicator.html#pybroker.indicator.macd>`_, `price_intensity <https://www.pybroker.com/en/latest/reference/pybroker.indicator.html#pybroker.indicator.price_intensity>`_, and `reactivity <https://www.pybroker.com/en/latest/reference/pybroker.indicator.html#pybroker.indicator.reactivity>`_ writing to element 0 on an empty input array.
+
+* Fixes `price_volume_fit <https://www.pybroker.com/en/latest/reference/pybroker.indicator.html#pybroker.indicator.price_volume_fit>`_ returning ``NaN`` on constant volume; it now returns 0.
+
+* Fixes `sharpe_ratio <https://www.pybroker.com/en/latest/reference/pybroker.eval.html#pybroker.eval.sharpe_ratio>`_ returning ``NaN`` on constant returns; it now returns 0.
+
+* Fixes `r_squared <https://www.pybroker.com/en/latest/reference/pybroker.eval.html#pybroker.eval.r_squared>`_ of the equity curve returning ``NaN`` on a flat curve; it now returns 0.
+
 2.0.3
 =====
 
