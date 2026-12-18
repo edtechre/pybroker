@@ -2271,6 +2271,72 @@ def test_trigger_long_loss_stop(percent, points, expected_fill_price):
     )
 
 
+@pytest.mark.parametrize(
+    "pos_type, stop_type, open_, low, high, expected_fill_price",
+    [
+        # Bar opens below the long stop at 190: fill at the open.
+        ("long", StopType.LOSS, 180, 170, 185, Decimal(180)),
+        # Opens below the stop and trades back above it: still the open.
+        ("long", StopType.LOSS, 185, 170, 195, Decimal(185)),
+        # Opens above the stop and trades through it: fill at the stop.
+        ("long", StopType.LOSS, 195, 185, 200, Decimal(190)),
+        # Bar opens above the long target at 210: fill at the open.
+        ("long", StopType.PROFIT, 220, 215, 230, Decimal(220)),
+        # Bar opens above the short stop at 210: fill at the open.
+        ("short", StopType.LOSS, 220, 215, 230, Decimal(220)),
+        # Bar opens below the short target at 190: fill at the open.
+        ("short", StopType.PROFIT, 180, 170, 185, Decimal(180)),
+        # Trailing stops take the same path as loss stops.
+        ("long", StopType.TRAILING, 180, 170, 185, Decimal(180)),
+        ("short", StopType.TRAILING, 220, 215, 230, Decimal(220)),
+    ],
+)
+def test_trigger_stop_when_bar_opens_past_stop(
+    pos_type, stop_type, open_, low, high, expected_fill_price
+):
+    df = pd.DataFrame(
+        [
+            [SYMBOL_1, DATE_1, 200, 200, 200],
+            [SYMBOL_1, DATE_2, open_, low, high],
+        ],
+        columns=["symbol", "date", "open", "low", "high"],
+    )
+    df = df.set_index(["symbol", "date"])
+    price_scope = PriceScope(ColumnScope(df), {SYMBOL_1: len(df)}, True)
+    stops = (
+        Stop(
+            id=1,
+            symbol=SYMBOL_1,
+            stop_type=stop_type,
+            pos_type=pos_type,
+            percent=None,
+            points=Decimal(10),
+            bars=None,
+            fill_price=None,
+            limit_price=None,
+            exit_price=None,
+        ),
+    )
+    entry_price = Decimal(200)
+    portfolio = Portfolio(CASH)
+    open_position = portfolio.buy if pos_type == "long" else portfolio.sell
+    open_position(
+        DATE_1,
+        SYMBOL_1,
+        SHARES_1,
+        entry_price,
+        limit_price=None,
+        stops=stops,
+    )
+    portfolio.incr_bars()
+    portfolio.check_stops(DATE_2, price_scope)
+    assert len(portfolio.trades) == 1
+    trade = portfolio.trades[0]
+    assert trade.exit == expected_fill_price
+    assert trade.stop == stop_type.value
+    assert portfolio.orders[1].fill_price == expected_fill_price
+
+
 def test_trigger_long_loss_stop_when_slippage_then_market_price():
     df = pd.DataFrame(
         [

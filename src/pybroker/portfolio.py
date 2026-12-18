@@ -2080,7 +2080,8 @@ class Portfolio:
                 low = price_scope.fetch_float(stop.symbol, PriceType.LOW)
                 if low <= stop_value:
                     high = price_scope.fetch_float(stop.symbol, PriceType.HIGH)
-                    return to_decimal(min(stop_value, high))
+                    open_ = self._open_price(price_scope, stop.symbol, high)
+                    return to_decimal(min(stop_value, open_))
         elif (
             stop.pos_type == "long" and stop.stop_type == StopType.PROFIT
         ) or (
@@ -2100,8 +2101,21 @@ class Portfolio:
                 high = price_scope.fetch_float(stop.symbol, PriceType.HIGH)
                 if high >= stop_value:
                     low = price_scope.fetch_float(stop.symbol, PriceType.LOW)
-                    return to_decimal(max(stop_value, low))
+                    open_ = self._open_price(price_scope, stop.symbol, low)
+                    return to_decimal(max(stop_value, open_))
         return None
+
+    @staticmethod
+    def _open_price(
+        price_scope: PriceScope, symbol: str, fallback: float
+    ) -> float:
+        """Returns the bar's open, where a stop fills when the bar opens past
+        it, or ``fallback`` when the bar has no finite open price."""
+        try:
+            open_ = price_scope.fetch_float(symbol, PriceType.OPEN)
+        except ValueError:
+            return fallback
+        return open_ if math.isfinite(open_) else fallback
 
     def _verify_stop_fill_price(self, stop: Stop, fill_price: Decimal):
         """Rejects a stop fill price that would book a bogus exit.
