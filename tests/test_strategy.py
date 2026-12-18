@@ -5537,6 +5537,15 @@ class TestStrategy:
         strategy = Strategy(data_source_df, START_DATE, END_DATE)
         strategy.add_execution(exec_fn, ["SPY", "AAPL"])
         result = strategy.backtest(calc_bootstrap=False)
+
+        def expected_exit(trade):
+            bar = df[
+                (df["symbol"] == trade["symbol"])
+                & (df["date"] == trade["exit_date"])
+            ].iloc[0]
+            # A bar that opens below the stop fills it at the open.
+            return min(trade["entry"] - 10, round(bar["open"], 2))
+
         assert len(result.trades) == 2
         trade = result.trades.iloc[0]
         assert trade["type"] == "long"
@@ -5552,11 +5561,14 @@ class TestStrategy:
         assert trade["type"] == "long"
         assert trade["symbol"] == "AAPL"
         assert trade["entry_date"] == dates[1]
-        assert trade["exit"] == trade["entry"] - 10
+        exit_price = expected_exit(trade)
+        assert exit_price < trade["entry"] - 10
+        assert trade["exit"] == exit_price
         assert trade["shares"] == 100
-        assert trade["pnl"] == -1000
-        assert trade["agg_pnl"] == -2000
-        assert trade["pnl_per_bar"] == round(-1000 / trade["bars"], 2)
+        pnl = round((exit_price - trade["entry"]) * 100, 2)
+        assert trade["pnl"] == pnl
+        assert trade["agg_pnl"] == round(-1000 + pnl, 2)
+        assert trade["pnl_per_bar"] == round(pnl / trade["bars"], 2)
         assert trade["stop"] == "loss"
         assert len(result.orders) == 4
         buy_order = result.orders.iloc[0]
