@@ -1484,6 +1484,33 @@ class Portfolio:
     ):
         """Captures portfolio state of the current bar."""
         self._apply_interest()
+        self._snapshot_bar(date, col_scope, sym_end_index, price_scope)
+
+    def _recapture_bar(
+        self,
+        date: np.datetime64,
+        col_scope: ColumnScope,
+        sym_end_index: Mapping[str, int],
+        price_scope: Optional[PriceScope] = None,
+    ):
+        """Replaces the snapshot :meth:`.capture_bar` took of ``date`` with a
+        new one, so that it includes fills made after the bar was captured.
+        Interest is not accrued again."""
+        if self._metrics_bars and self._metrics_bars[-1].date == date:
+            self._metrics_bars.pop()
+        if self.bars and self.bars[-1].date == date:
+            self.bars.pop()
+        while self.position_bars and self.position_bars[-1].date == date:
+            self.position_bars.pop()
+        self._snapshot_bar(date, col_scope, sym_end_index, price_scope)
+
+    def _snapshot_bar(
+        self,
+        date: np.datetime64,
+        col_scope: ColumnScope,
+        sym_end_index: Mapping[str, int],
+        price_scope: Optional[PriceScope],
+    ):
         cash_f = float(self.cash)
         margin_loan_f = float(self.margin_loan)
         net_cash = cash_f - margin_loan_f

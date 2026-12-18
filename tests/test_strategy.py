@@ -4898,6 +4898,62 @@ class TestStrategy:
             else:
                 assert trade["exit"] == 99.99
 
+    @pytest.mark.parametrize(
+        "side, entry_price, exit_price",
+        [("long", 150, 199.99), ("short", 200, 99.99)],
+    )
+    def test_backtest_when_exit_on_last_bar_then_last_bar_includes_exit(
+        self, data_source_df, side, entry_price, exit_price
+    ):
+        def exec_fn(ctx):
+            if side == "long" and not ctx.long_pos():
+                ctx.buy_shares = 100
+                ctx.buy_fill_price = entry_price
+            elif side == "short" and not ctx.short_pos():
+                ctx.sell_shares = 100
+                ctx.sell_fill_price = entry_price
+
+        def exit_fill_price(_symbol, _bar_data):
+            return exit_price
+
+        config = StrategyConfig(
+            initial_cash=100_000,
+            fee_mode=FeeMode.PER_ORDER,
+            fee_amount=1,
+            exit_on_last_bar=True,
+            exit_sell_fill_price=exit_fill_price,
+            exit_cover_fill_price=exit_fill_price,
+            record_position_bars=True,
+        )
+        strategy = Strategy(data_source_df, START_DATE, END_DATE, config)
+        strategy.add_execution(exec_fn, "SPY")
+        result = strategy.backtest(calc_bootstrap=False)
+        assert len(result.orders) == 2
+        assert len(result.trades) == 1
+        pnl = result.trades.iloc[0]["pnl"]
+        expected_pnl = 100 * (exit_price - entry_price)
+        if side == "short":
+            expected_pnl = -expected_pnl
+        assert pnl == round(expected_pnl, 2)
+        # The position is closed and both fees are paid on the last bar, so
+        # its snapshot holds only cash.
+        expected_value = round(100_000 + expected_pnl - 2, 2)
+        last_bar = result.portfolio.iloc[-1]
+        assert last_bar.name == result.trades.iloc[0]["exit_date"]
+        assert last_bar["cash"] == expected_value
+        assert last_bar["equity"] == expected_value
+        assert last_bar["market_value"] == expected_value
+        assert last_bar["notional"] == 0
+        assert last_bar["unrealized_pnl"] == 0
+        assert last_bar["fees"] == 2
+        assert last_bar.name not in result.positions.index.get_level_values(
+            "date"
+        )
+        assert len(result.portfolio) == len(result.portfolio.index.unique())
+        assert result.metrics.end_market_value == expected_value
+        assert result.metrics.total_fees == 2
+        assert result.metrics.unrealized_pnl == 0
+
     def test_backtest_when_buy_shares_and_sell_shares_then_error(
         self, data_source_df
     ):
