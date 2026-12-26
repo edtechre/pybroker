@@ -25,6 +25,7 @@ from pybroker.data import (
     YFinance,
 )
 from pybroker.ext.data import AKShare
+from pybroker.ext.data import SoSoValue
 from pybroker.ext.data import YQuery
 from unittest import mock
 from yahooquery import Ticker
@@ -981,6 +982,129 @@ class TestAKShare:
         assert len(df) == 1
         assert df["close"].iloc[0] == 2
         assert df["volume"].iloc[0] == 5
+
+
+class TestSoSoValue:
+    @pytest.fixture(autouse=True)
+    def _setup(self, monkeypatch):
+        monkeypatch.setenv("SOSO_API_KEY", "fixture-key")
+        with mock.patch("pybroker.ext.data.requests.get") as self.get:
+            self.get.return_value.status_code = 200
+            yield
+
+    @staticmethod
+    def _bar(day, **fields):
+        return {
+            "trade_date": f"2025-05-{day:02d}",
+            "open": "10.5",
+            "high": "12",
+            "low": "10",
+            "close": "11",
+            "volume": "123.75",
+            **fields,
+        }
+
+    @staticmethod
+    def _page(*bars, **pagination):
+        return {
+            "code": 0,
+            "data": {"candles": list(bars)},
+            "pagination": pagination,
+        }
+
+    @pytest.mark.usefixtures("setup_ds_cache")
+    def test_query(self):
+        self.get.return_value.json.side_effect = [
+            self._page(self._bar(5, volume="0")),
+            self._page(self._bar(5), next_cursor="2025-05-06"),
+            self._page(self._bar(6), self._bar(7, provisional=True)),
+        ]
+        df = SoSoValue().query(
+            ["SPY.US", "aapl"],
+            "2025-05-05",
+            "2025-05-07",
+            "1d",
+            adjust="split",
+        )
+        assert df["symbol"].tolist() == ["SPY.US", "aapl", "aapl"]
+        assert df["date"].tolist() == list(
+            pd.to_datetime(["2025-05-05", "2025-05-05", "2025-05-06"])
+        )
+        assert df["volume"].tolist() == [0, 123.75, 123.75]
+        assert df.iloc[0][["open", "high", "low", "close"]].tolist() == [
+            10.5,
+            12,
+            10,
+            11,
+        ]
+        first, second, third = self.get.call_args_list
+        assert first.args[0].endswith("/SPY.US/candles")
+        assert second.args[0].endswith("/AAPL.US/candles")
+        assert third.kwargs["params"]["from"] == "2025-05-06"
+        assert third.kwargs["params"]["to"] == "2025-05-07"
+        assert third.kwargs["params"]["order"] == "asc"
+        assert third.kwargs["params"]["adjust"] == "back"
+        assert third.kwargs["params"]["adjust_scope"] == "split"
+        assert third.kwargs["headers"] == {"x-soso-api-key": "fixture-key"}
+        assert not third.kwargs["allow_redirects"]
+
+    def test_empty(self):
+        self.get.return_value.json.return_value = self._page()
+        df = SoSoValue().query("SPY", "2025-05-03", "2025-05-04")
+        assert df.empty
+        assert list(df.columns) == [
+            "date",
+            "symbol",
+            "open",
+            "high",
+            "low",
+            "close",
+            "volume",
+        ]
+        assert "adjust" not in self.get.call_args.kwargs["params"]
+
+    def test_invalid_request(self, monkeypatch):
+        source = SoSoValue()
+        with pytest.raises(ValueError, match="daily"):
+            source.query("AAPL", START_DATE, END_DATE, "1h")
+        with pytest.raises(ValueError, match="adjust"):
+            source.query("AAPL", START_DATE, END_DATE, adjust="all")
+        with pytest.raises(ValueError, match="ticker"):
+            source.query("../AAPL", START_DATE, END_DATE)
+        monkeypatch.delenv("SOSO_API_KEY")
+        with pytest.raises(ValueError, match="SOSO_API_KEY"):
+            source.query("AAPL", START_DATE, END_DATE)
+        self.get.assert_not_called()
+
+    def test_invalid_page(self):
+        for page in (
+            self._page(self._bar(5), next_cursor="2025-05-05"),
+            self._page(self._bar(5), has_more=True),
+            self._page(self._bar(5), self._bar(5)),
+            self._page(self._bar(4)),
+            self._page(self._bar(5, close="13")),
+            self._page(self._bar(5, low=True)),
+            self._page(self._bar(5, volume="nan")),
+        ):
+            self.get.return_value.json.return_value = page
+            with pytest.raises(ValueError, match="Invalid SoSoValue"):
+                SoSoValue().query("AAPL", "2025-05-05", "2025-05-06")
+
+    def test_sanitized_warnings_and_failures(self):
+        response = self.get.return_value
+        response.json.return_value = dict(
+            self._page(), warnings=["fixture-key"]
+        )
+        with pytest.warns(UserWarning, match="AAPL.US") as warnings:
+            SoSoValue().query("AAPL", START_DATE, END_DATE)
+        assert "fixture-key" not in str(warnings[0].message)
+        response.json.return_value = {"code": 400002, "error": "fixture-key"}
+        with pytest.raises(RuntimeError, match="API error") as error:
+            SoSoValue().query("AAPL", START_DATE, END_DATE)
+        assert "fixture-key" not in str(error.value)
+        response.status_code = 302
+        with pytest.raises(RuntimeError, match="HTTP 302"):
+            SoSoValue().query("AAPL", START_DATE, END_DATE)
 
 
 class TestYQuery:
