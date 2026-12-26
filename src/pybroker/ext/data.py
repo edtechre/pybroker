@@ -6,7 +6,11 @@ This code is licensed under Apache 2.0 with Commons Clause license
 (see LICENSE for details).
 """
 
-from datetime import datetime, timedelta
+import math
+import os
+import re
+import warnings
+from datetime import date, datetime, timedelta
 from typing import Optional
 
 import pandas as pd
@@ -158,6 +162,132 @@ class AKShare(DataSource):
         result = pd.concat(frames, ignore_index=True)
         result[DataCol.DATE.value] = pd.to_datetime(result[DataCol.DATE.value])
         return result[list(_CANONICAL_COLUMNS)]
+
+
+class SoSoValue(DataSource):
+    """Fetches finalized daily US stock and ETF bars from
+    `SoSoValue Develop <https://sosovalue.com/developer>`_.
+
+    Set the ``SOSO_API_KEY`` environment variable before querying. Supply
+    tickers such as ``AAPL`` or ``SPY.US`` and inclusive US session dates.
+    Prices are unadjusted by default. Use ``adjust="split"`` to back-adjust
+    for share changes while retaining cash dividend gaps.
+    """
+
+    def _fetch_data(
+        self,
+        symbols: frozenset[str],
+        start_date: datetime,
+        end_date: datetime,
+        timeframe: Optional[str],
+        adjust: Optional[str],
+    ) -> pd.DataFrame:
+        """:meta private:"""
+        if timeframe not in ("", "1day"):
+            raise ValueError("SoSoValue supports daily bars only.")
+        if adjust not in (None, "split"):
+            raise ValueError("SoSoValue adjust must be None or 'split'.")
+        key = os.environ.get("SOSO_API_KEY", "").strip()
+        if not key or not key.isascii() or not key.isprintable():
+            raise ValueError("Set SOSO_API_KEY to query SoSoValue.")
+        rows = []
+        for symbol in sorted(symbols):
+            ticker = symbol.upper().removesuffix(".US")
+            if not re.fullmatch(r"[A-Z][A-Z0-9]*(?:[.-][A-Z])?", ticker):
+                raise ValueError("Expected a US ticker like AAPL or AAPL.US.")
+            ref = f"{ticker}.US"
+            start, end = start_date.date(), end_date.date()
+            seen = set()
+            while start <= end:
+                page = self._page(ref, start, end, adjust, key)
+                try:
+                    bars = page["data"]["candles"]
+                    if not isinstance(bars, list):
+                        raise ValueError
+                    for bar in bars:
+                        if bar.get("provisional"):
+                            continue
+                        # bar_start_at is a UTC anchor, not the session label.
+                        day = date.fromisoformat(bar["trade_date"])
+                        if not start <= day <= end or day in seen:
+                            raise ValueError
+                        seen.add(day)
+                        fields = [bar[k] for k in _CANONICAL_COLUMNS[2:]]
+                        if any(isinstance(v, bool) for v in fields):
+                            raise ValueError
+                        values = list(map(float, fields))
+                        open_, high, low, close, volume = values
+                        if (
+                            not all(map(math.isfinite, values))
+                            or not 0 < low <= open_ <= high
+                            or not low <= close <= high
+                            or volume < 0
+                        ):
+                            raise ValueError
+                        rows.append((day, symbol, *values))
+                    # Ascending daily cursors are inclusive 'from' dates.
+                    pagination = page.get("pagination") or {}
+                    cursor = pagination.get("next_cursor")
+                    if not cursor:
+                        if pagination.get("has_more"):
+                            raise ValueError
+                        break
+                    next_start = date.fromisoformat(cursor)
+                    if next_start <= start:
+                        raise ValueError
+                    start = next_start
+                except (
+                    AttributeError,
+                    KeyError,
+                    TypeError,
+                    ValueError,
+                    OverflowError,
+                ):
+                    raise ValueError(
+                        f"Invalid SoSoValue candles or cursor for {ref}."
+                    ) from None
+        df = pd.DataFrame(rows, columns=_CANONICAL_COLUMNS)
+        df[DataCol.DATE.value] = pd.to_datetime(df[DataCol.DATE.value])
+        return df
+
+    @staticmethod
+    def _page(
+        ref: str, start: date, end: date, adjust: Optional[str], key: str
+    ) -> dict:
+        params = {
+            "interval": "1d",
+            "from": start.isoformat(),
+            "to": end.isoformat(),
+            "order": "asc",
+            "limit": "2000",
+        }
+        if adjust == "split":
+            params.update(adjust="back", adjust_scope="split")
+        try:
+            response = requests.get(
+                f"https://openapi.sosovalue.com/openapi/v3/instruments/{ref}/candles",
+                params=params,
+                headers={"x-soso-api-key": key},
+                timeout=15,
+                allow_redirects=False,
+            )
+            if response.status_code != 200:
+                raise RuntimeError(
+                    f"SoSoValue HTTP {response.status_code} for {ref}."
+                )
+            page = response.json()
+        except (requests.RequestException, ValueError):
+            raise RuntimeError(
+                f"Failed to fetch SoSoValue bars for {ref}."
+            ) from None
+        if not isinstance(page, dict) or str(page.get("code")) != "0":
+            raise RuntimeError(f"SoSoValue API error for {ref}.")
+        if page.get("warnings"):
+            warnings.warn(
+                f"SoSoValue reported warnings for {ref}. Check coverage and adjustments.",
+                stacklevel=3,
+            )
+        return page
 
 
 class YQuery(DataSource):
