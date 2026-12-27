@@ -267,7 +267,12 @@ def cross(a: NDArray[np.float64], b: NDArray[np.float64]) -> NDArray[np.bool_]:
     assert len(a) == len(b), "a and b must be same length."
     assert len(a) >= 2, "a and b must have length >= 2."
     crossed = np.where(a > b, 1, 0)
-    return (sumv((crossed > 0).astype(np.float64), 2) == 1) * crossed
+    # The previous bar has to be at or below, not merely "not above": every
+    # comparison against NaN is False, so the first bar after an indicator's
+    # warmup counted as a crossover whenever ``a`` was already above ``b``.
+    crossed[1:] *= a[:-1] <= b[:-1]
+    crossed[0] = 0
+    return crossed
 
 
 @njit(cache=True)

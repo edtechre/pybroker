@@ -608,6 +608,17 @@ class TestStochasticKernels:
             [0, 0, 0, 1, 0, 0, 1, 0],
         ),
         ([1, 1], [1, 1], [0, 0]),
+        # Already above when the warmup of ``b`` ends, so no crossover until 5.
+        (
+            [3, 4, 5, 6, 1, 5],
+            [np.nan, np.nan, 4, 5, 4, 4],
+            [0, 0, 0, 0, 0, 1],
+        ),
+        (
+            [np.nan, np.nan, 5, 6, 1, 5],
+            [3, 3, 4, 5, 4, 4],
+            [0, 0, 0, 0, 0, 1],
+        ),
     ],
 )
 def test_cross(a, b, expected):
