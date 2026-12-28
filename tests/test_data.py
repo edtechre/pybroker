@@ -631,6 +631,67 @@ class TestAlpacaCrypto:
 
 
 class TestYFinance:
+    def test_query_when_auto_adjust_differs_then_cache_not_shared(
+        self, scope, yfinance_single_df
+    ):
+        """auto_adjust changes the returned prices and columns, so the two
+        settings must not share cached entries."""
+
+        class DictCache:
+            def __init__(self):
+                self.store = {}
+
+            def get(self, key, default=None):
+                return self.store.get(key, default)
+
+            def set(self, key, value):
+                self.store[key] = value
+                return True
+
+        download_settings = []
+
+        def fake_download(symbols, start, end, progress, auto_adjust):
+            download_settings.append(auto_adjust)
+            df = yfinance_single_df.copy()
+            if auto_adjust:
+                df["Close"] = 100.0
+                df = df.drop(columns=["Adj Close"])
+            else:
+                df["Close"] = 200.0
+            return df
+
+        cache = DictCache()
+        with (
+            mock.patch.object(scope, "data_source_cache", cache),
+            mock.patch.object(yfinance, "download", side_effect=fake_download),
+        ):
+            adjusted = YFinance(auto_adjust=True).query(
+                ["SPY"], START_DATE, END_DATE
+            )
+            unadjusted = YFinance(auto_adjust=False).query(
+                ["SPY"], START_DATE, END_DATE
+            )
+            warm_adjusted = YFinance(auto_adjust=True).query(
+                ["SPY"], START_DATE, END_DATE
+            )
+            warm_unadjusted = YFinance(auto_adjust=False).query(
+                ["SPY"], START_DATE, END_DATE
+            )
+        # Only the first query for each setting fetched; the warm queries
+        # were served from their own cache entries.
+        assert download_settings == [True, False]
+        assert set(adjusted["close"]) == {100.0}
+        assert set(unadjusted["close"]) == {200.0}
+        assert "adj_close" not in adjusted.columns
+        assert "adj_close" in unadjusted.columns
+        pd.testing.assert_frame_equal(warm_adjusted, adjusted)
+        pd.testing.assert_frame_equal(warm_unadjusted, unadjusted)
+        sources = {key.source for key in cache.store}
+        assert sources == {
+            f"{YFinance.__module__}.YFinance:auto_adjust=True",
+            f"{YFinance.__module__}.YFinance:auto_adjust=False",
+        }
+
     @pytest.mark.parametrize(
         "param_symbols, expected_df, expected_rows",
         [
