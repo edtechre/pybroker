@@ -38,6 +38,12 @@ class DataSourceCacheMixin:
     data.
     """
 
+    def _cache_source(self) -> str:
+        """Identifies the source and any instance settings that affect the
+        data it returns. Used as ``DataSourceCacheKey.source``.
+        """
+        return f"{type(self).__module__}.{type(self).__qualname__}"
+
     def get_cached(
         self,
         symbols: Iterable[str],
@@ -90,7 +96,7 @@ class DataSourceCacheMixin:
                 start_date=start_date,
                 end_date=end_date,
                 adjust=adjust,
-                source=f"{type(self).__module__}.{type(self).__qualname__}",
+                source=self._cache_source(),
             )
             cached = cache.get(cache_key)
             scope.logger.debug_get_data_source_cache(cache_key)
@@ -154,7 +160,7 @@ class DataSourceCacheMixin:
                 start_date=start_date,
                 end_date=end_date,
                 adjust=adjust,
-                source=f"{type(self).__module__}.{type(self).__qualname__}",
+                source=self._cache_source(),
             )
             cache.set(cache_key, sym_df)
             scope.logger.debug_set_data_source_cache(cache_key)
@@ -542,6 +548,12 @@ class YFinance(DataSource):
         super().__init__()
         self.auto_adjust = auto_adjust
         self._scope.register_custom_cols(self.ADJ_CLOSE)
+
+    @override
+    def _cache_source(self) -> str:
+        # auto_adjust changes the close prices and columns YFinance returns,
+        # so the two settings must not share cache entries.
+        return f"{super()._cache_source()}:auto_adjust={self.auto_adjust}"
 
     @override
     def query(
