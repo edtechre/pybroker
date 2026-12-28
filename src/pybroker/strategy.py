@@ -1038,6 +1038,7 @@ class BacktestMixin:
                     pending_order_scope=pending_order_scope,
                     master_col_scope=master_col_scope,
                 )
+            exited = bool(exit_ctxs)
             while exit_ctxs:
                 self._exit_position(
                     portfolio=portfolio,
@@ -1050,6 +1051,14 @@ class BacktestMixin:
                     ind_scope=ind_scope,
                     sym_end_index=sym_end_index,
                     slippage_model=slippage_model,
+                )
+            if exited:
+                # The bar was captured before the executions ran, so that
+                # they could size orders off it, and the exits fill after
+                # them. Capture it again so that the bar, and the metrics
+                # computed from it, include the exit fills and their fees.
+                portfolio._recapture_bar(
+                    date, col_scope, sym_end_index, price_scope=price_scope
                 )
             portfolio.incr_bars(date, price_scope)
             if i % 10 == 0 or i == len(test_dates) - 1:
