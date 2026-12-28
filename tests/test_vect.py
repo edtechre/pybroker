@@ -3202,6 +3202,17 @@ def test_reactivity_alpha_stays_a_valid_ema_coefficient():
             assert values.min() >= -50 and values.max() <= 50
 
 
+@pytest.mark.parametrize("price", [0.07, 8.76, 100.1, 433.29])
+@pytest.mark.parametrize("smoothing", [0, 5])
+def test_macd_is_zero_on_a_flat_window(price, smoothing):
+    """Identical prices have no range, so there is no ATR to scale by. What is
+    left of the EMA difference used to be divided by 1e-15, which read as a
+    full-scale trend."""
+    close = np.full(60, price)
+    result = macd(close, close, close, 5, 10, smoothing)
+    np.testing.assert_array_equal(result, np.zeros(60))
+
+
 def test_reactivity_flat_first_bar_does_not_zero_the_series():
     """A first bar with no range seeds the smoothed range at zero. Returning
     early on that zeroed the whole series, although every later bar has a

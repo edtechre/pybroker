@@ -546,6 +546,12 @@ def macd(
         if k > i:
             k = i
         denom *= _atr(i, k, high, low, close, False)
+        if denom == 0.0:
+            # Identical prices have no range to scale by. Dividing what is
+            # left of the EMA difference by the 1e-15 below amplified it into
+            # a full-scale reading.
+            output[i] = 0.0
+            continue
         output[i] = (short_sum - long_sum) / (denom + 1.0e-15)
         output[i] = 100.0 * normal_cdf(scale * output[i]) - 50.0
     if smoothing > 1:
