@@ -7973,6 +7973,42 @@ def test_bar_stop_counts_symbol_bars_not_calendar_bars():
     assert exit_order["fill_price"] == 120
 
 
+@pytest.mark.parametrize("side", ["long", "short"])
+@pytest.mark.parametrize("sparse", [False, True])
+def test_order_ranking_is_window_count_independent(side, sparse):
+    """Signals filling on the same bar must compete for the same slot."""
+    scores = {"A": 1.0, "B": 2.0}
+    df = _rotational_test_df(list(scores), num_bars=8)
+    if sparse:
+        # B skips the first bar of window two. Its order from window one
+        # now competes with an order A placed in window two.
+        df = df[~((df["symbol"] == "B") & (df["date"].dt.day == 5))]
+
+    def exec_fn(ctx):
+        signal_day = 5 if sparse and ctx.symbol == "A" else 4
+        if ctx.dt.day != signal_day:
+            return
+        if side == "long":
+            ctx.buy_shares = 1
+            ctx.long_score = scores[ctx.symbol]
+        else:
+            ctx.sell_shares = 1
+            ctx.short_score = scores[ctx.symbol]
+
+    for windows in (1, 2):
+        strategy = Strategy(df, "2020-01-01", "2020-01-08")
+        strategy.set_max_long_positions(1)
+        strategy.set_max_short_positions(1)
+        strategy.add_execution(exec_fn, list(scores))
+        result = strategy.walkforward(
+            windows=windows, train_size=0.0, calc_bootstrap=False
+        )
+        assert len(result.orders) == 1
+        order = result.orders.iloc[0]
+        assert order["symbol"] == "B"
+        assert order["date"] == pd.Timestamp(2020, 1, 6 if sparse else 5)
+
+
 def test_order_count_is_window_count_independent():
     """A signal on a window's final bar must still be tradeable.
 

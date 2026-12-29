@@ -56,6 +56,7 @@ from typing import (
 )
 
 if TYPE_CHECKING:
+    from pybroker.context import ExecResult
     from pybroker.model import LagSeriesCache, ModelInput
     from pybroker.portfolio import Stop
 
@@ -2494,11 +2495,19 @@ class PendingOrderScope:
         # while ``sym_end_index`` restarts at each one, so a derived age goes
         # negative at a window boundary and the order never times out.
         self._retry_bars: dict[int, int] = {}
-        # Orders whose first fill attempt has been made. An order scheduled on
-        # the final bar of a walkforward window executes in the next one, where
-        # the window-local schedule that would have placed it no longer exists,
-        # so the retry loop adopts it -- and needs to tell "never attempted"
-        # apart from "attempted and unfilled" to age it correctly.
+        # A signal and its fill can fall in different walkforward windows.
+        # Keep the schedules with the orders so every first attempt on a
+        # given bar is ranked together, including signals from earlier windows.
+        self.cover_sched: dict[np.datetime64, list[ExecResult]] = defaultdict(
+            list
+        )
+        self.buy_sched: dict[np.datetime64, list[ExecResult]] = defaultdict(
+            list
+        )
+        self.sell_sched: dict[np.datetime64, list[ExecResult]] = defaultdict(
+            list
+        )
+        # Distinguish a first attempt from an unfilled order due for a retry.
         self._attempted: set[int] = set()
 
     def mark_attempted(self, order_id: int) -> None:
