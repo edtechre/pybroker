@@ -3271,7 +3271,9 @@ class Strategy(
         if df[DataCol.DATE.value].dt.tz is not None:
             # Fixes bug on Windows.
             # https://stackoverflow.com/questions/51827582/message-exception-ignored-when-dealing-pandas-datetime-type
-            df[DataCol.DATE.value] = df[DataCol.DATE.value].dt.tz_convert(None)
+            # A new frame, since df can be the DataFrame the user passed in.
+            date_col = DataCol.DATE.value
+            df = df.assign(**{date_col: df[date_col].dt.tz_convert(None)})
         is_time_range = between_time is not None or days is not None
         if is_time_range:
             df = df.reset_index(drop=True).set_index(DataCol.DATE.value)
