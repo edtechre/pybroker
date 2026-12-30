@@ -3355,7 +3355,8 @@ class Strategy(
         """Returns each symbol's final bar date when ``exit_on_last_bar`` is on.
 
         Computed over the whole ``df`` rather than per window so that only the
-        true final bar liquidates.
+        true final bar liquidates. Bars whose close is not finite are skipped,
+        since a halted or vendor-gapped bar has no price to exit at.
         """
         exit_dates: dict[str, np.datetime64] = {}
         if not self._config.exit_on_last_bar:
@@ -3370,7 +3371,8 @@ class Strategy(
                 for sym in _static_symbols(exec.symbols)
             }
         if exit_symbols and not df.empty:
-            mask = df[sym_col].isin(exit_symbols)
+            close = df[DataCol.CLOSE.value].to_numpy(dtype=np.float64)
+            mask = df[sym_col].isin(exit_symbols) & np.isfinite(close)
             masked = df.loc[mask]
             for sym, sym_dates in _iter_symbol_date_groups(masked):
                 if sym in exit_symbols:
