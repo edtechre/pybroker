@@ -940,9 +940,10 @@ def _empty_model_input(
     arrays = {col: np.array([], dtype=np.float64) for col in columns}
     if pooled and sym_col in arrays:
         arrays[sym_col] = np.array([], dtype=object)
-    return model_input_from_arrays(
-        columns, arrays, np.array([], dtype="datetime64[ns]")
-    )
+    dates = np.array([], dtype="datetime64[ns]")
+    if DataCol.DATE.value in arrays:
+        arrays[DataCol.DATE.value] = dates
+    return model_input_from_arrays(columns, arrays, dates)
 
 
 def _symbol_model_input_from_store(
@@ -2487,7 +2488,7 @@ class ModelsMixin:
             parts: dict[str, list[NDArray]],
         ) -> ModelInput:
             if not parts or sym_col not in parts:
-                return ModelInput((), {}, np.array([], dtype="datetime64[ns]"))
+                return _empty_model_input(columns, pooled=True)
             date_col = DataCol.DATE.value
             pooled: dict[str, NDArray] = {
                 col: np.concatenate(arrs) for col, arrs in parts.items()
