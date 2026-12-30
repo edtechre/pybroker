@@ -130,7 +130,25 @@ def _jackknife_profit_factor(
 def _jackknife_sharpe(x: NDArray[np.float64]) -> NDArray[np.float64]:
     n = len(x)
     result = np.zeros(n)
-    if n <= 1:
+    if n <= 2:
+        return result
+    # If one deletion can leave constant returns, at least two of the
+    # first three values must equal the repeated return.
+    repeated = x[0] if x[0] == x[1] else x[2]
+    outlier = -1
+    for i in range(n):
+        if x[i] != repeated:
+            if outlier != -1:
+                break
+            outlier = i
+    else:
+        # Dropping the outlier gives zero Sharpe. Every other deletion
+        # gives one of two ordered samples. Reuse their scores to avoid
+        # cancellation in the variance and preserve BCa rounding.
+        if outlier > 0:
+            result[:outlier] = sharpe_ratio(x[1:])
+        if 0 <= outlier < n - 1:
+            result[outlier + 1 :] = sharpe_ratio(x[:-1])
         return result
     total = 0.0
     total_sq = 0.0
