@@ -1556,6 +1556,10 @@ class Portfolio:
                 # market_value, and every metric derived from them, while
                 # reporting a total_return of 0.
                 close_f = low_f = high_f = None
+            if low_f is not None and not math.isfinite(low_f):
+                low_f = None
+            if high_f is not None and not math.isfinite(high_f):
+                high_f = None
             close_d = to_decimal(close_f) if close_f is not None else None
             pos_long_shares = Decimal()
             pos_short_shares = Decimal()
@@ -2101,13 +2105,16 @@ class Portfolio:
                 exit_price = price_scope.fetch_float(
                     stop.symbol, stop.exit_price
                 )
-                if exit_price <= stop_value:
+                if exit_price <= stop_value and math.isfinite(exit_price):
                     return to_decimal(exit_price)
             else:
                 low = price_scope.fetch_float(stop.symbol, PriceType.LOW)
-                if low <= stop_value:
+                if low <= stop_value and math.isfinite(low):
                     high = price_scope.fetch_float(stop.symbol, PriceType.HIGH)
-                    open_ = self._open_price(price_scope, stop.symbol, high)
+                    fallback = high if math.isfinite(high) else stop_value
+                    open_ = self._open_price(
+                        price_scope, stop.symbol, fallback
+                    )
                     return to_decimal(min(stop_value, open_))
         elif (
             stop.pos_type == "long" and stop.stop_type == StopType.PROFIT
@@ -2122,13 +2129,16 @@ class Portfolio:
                 exit_price = price_scope.fetch_float(
                     stop.symbol, stop.exit_price
                 )
-                if exit_price >= stop_value:
+                if exit_price >= stop_value and math.isfinite(exit_price):
                     return to_decimal(exit_price)
             else:
                 high = price_scope.fetch_float(stop.symbol, PriceType.HIGH)
-                if high >= stop_value:
+                if high >= stop_value and math.isfinite(high):
                     low = price_scope.fetch_float(stop.symbol, PriceType.LOW)
-                    open_ = self._open_price(price_scope, stop.symbol, low)
+                    fallback = low if math.isfinite(low) else stop_value
+                    open_ = self._open_price(
+                        price_scope, stop.symbol, fallback
+                    )
                     return to_decimal(max(stop_value, open_))
         return None
 
@@ -2171,10 +2181,14 @@ class Portfolio:
         stop_data = self._stop_data[stop.id]
         if stop.pos_type == "long":
             high = price_scope.fetch_float(stop.symbol, PriceType.HIGH)
+            if not math.isfinite(high):
+                return None
             amount = self._get_stop_amount_f(stop, high)
             stop_data.value = max(high - amount, stop_data.value)
         else:
             low = price_scope.fetch_float(stop.symbol, PriceType.LOW)
+            if not math.isfinite(low):
+                return None
             amount = self._get_stop_amount_f(stop, low)
             stop_data.value = min(low + amount, stop_data.value)
         return None
