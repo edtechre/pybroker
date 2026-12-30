@@ -605,7 +605,7 @@ class YFinance(DataSource):
             # stderr; flush before the caller logs to stdout, or the newline
             # surfaces as a stray stderr block in notebook output.
             sys.stderr.flush()
-        if df.columns.empty:
+        if df.columns.empty or df.empty:
             columns = [
                 DataCol.SYMBOL.value,
                 DataCol.DATE.value,
@@ -618,8 +618,6 @@ class YFinance(DataSource):
             if not self.auto_adjust:
                 columns.append(self.ADJ_CLOSE)
             return pd.DataFrame(columns=columns)
-        if df.empty:
-            return df
         df = df.reset_index()
         if len(symbols) == 1:
             sym = next(iter(symbols))

@@ -830,6 +830,34 @@ class TestYFinance:
             expected_columns.add("adj_close")
         assert set(df.columns) == expected_columns
 
+    @pytest.mark.usefixtures("setup_ds_cache")
+    @pytest.mark.parametrize("auto_adjust", [True, False])
+    @pytest.mark.parametrize("query_symbols", [["SPY"], ["AAPL", "SPY"]])
+    def test_query_when_no_rows_then_canonical_columns(
+        self, query_symbols, auto_adjust
+    ):
+        """yfinance keeps its own column names when no rows are found."""
+        fields = ["Adj Close", "Close", "High", "Low", "Open", "Volume"]
+        empty = pd.DataFrame(
+            columns=pd.MultiIndex.from_product([fields, query_symbols])
+        )
+        yf = YFinance(auto_adjust=auto_adjust)
+        with mock.patch.object(yfinance, "download", return_value=empty):
+            df = yf.query(query_symbols, START_DATE, END_DATE)
+        assert df.empty
+        expected_columns = {
+            "date",
+            "open",
+            "high",
+            "low",
+            "close",
+            "volume",
+            "symbol",
+        }
+        if not auto_adjust:
+            expected_columns.add("adj_close")
+        assert set(df.columns) == expected_columns
+
 
 class TestAKShare:
     @pytest.mark.usefixtures("setup_ds_cache")
