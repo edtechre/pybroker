@@ -1009,7 +1009,11 @@ def _aggregate_vwap(
         return None
     if len(starts) == 0:
         return np.array([], dtype=np.float64)
-    weighted = np.add.reduceat(vwap * volume, starts)
+    # A bar with no trades contributes zero even when its VWAP is NaN.
+    notional = np.multiply(
+        vwap, volume, out=np.zeros_like(vwap), where=volume != 0
+    )
+    weighted = np.add.reduceat(notional, starts)
     vol_sums = np.add.reduceat(volume, starts)
     counts = np.diff(np.append(starts, len(vwap))).astype(np.float64)
     plain = np.add.reduceat(vwap, starts) / counts
