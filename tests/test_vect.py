@@ -3301,6 +3301,16 @@ def test_adx_computes_at_exactly_two_lookbacks_of_data():
     assert np.count_nonzero(np.asarray(adx(high, low, close, 14)))
 
 
+def test_adx_warmup_is_unchanged_when_more_bars_are_appended():
+    lookback = 14
+    _, high, low, close, _ = _ohlcv(n=2 * lookback)
+    full = adx(high, low, close, lookback)
+    for n in range(len(close)):
+        np.testing.assert_array_equal(
+            adx(high[:n], low[:n], close[:n], lookback), full[:n]
+        )
+
+
 def test_normalized_volume_index_does_not_fabricate_zero_from_nan():
     """A NaN in the volatility window made the value 0.0, indistinguishable
     from a genuine neutral reading, for the whole window."""

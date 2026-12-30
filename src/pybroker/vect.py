@@ -953,15 +953,10 @@ def adx(
     assert lookback > 0
     n = len(close)
     output = np.zeros(n)
-    # ``<``, not ``<=``: at exactly 2 * lookback bars the warmup loops below
-    # still fill indices 1..2*lookback-1 (the highest index they touch is
-    # n - 1), and only the final loop is empty. Bailing out discarded values
-    # that are computable.
-    if n < 2 * lookback:
-        return output
-    output[0] = 0
+    # Bound both warmup loops by the available history so appending bars
+    # never changes earlier readings.
     dms_plus = dms_minus = atr_ = 0.0
-    for i in range(1, lookback + 1):
+    for i in range(1, min(lookback + 1, n)):
         up_move = high[i] - high[i - 1]
         down_move = low[i - 1] - low[i]
         # Wilder's rule: a directional move counts only when it is positive
@@ -984,7 +979,7 @@ def adx(
         di_minus = dms_minus / (atr_ + 1.0e-10)
         adx_ = np.fabs(di_plus - di_minus) / (di_plus + di_minus + 1.0e-10)
         output[i] = 100 * adx_
-    for i in range(lookback + 1, 2 * lookback):
+    for i in range(lookback + 1, min(2 * lookback, n)):
         up_move = high[i] - high[i - 1]
         down_move = low[i - 1] - low[i]
         # Wilder's rule: a directional move counts only when it is positive
@@ -1007,6 +1002,8 @@ def adx(
         di_minus = dms_minus / (atr_ + 1.0e-10)
         adx_ += np.fabs(di_plus - di_minus) / (di_plus + di_minus + 1.0e-10)
         output[i] = 100 * adx_ / (i - lookback + 1)
+    if n <= 2 * lookback:
+        return output
     adx_ /= lookback
     for i in range(2 * lookback, n):
         up_move = high[i] - high[i - 1]
