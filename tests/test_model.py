@@ -1440,16 +1440,19 @@ class TestIntervalModels:
         mixin.train_models(**kwargs, lookahead=2)
         assert len(calls) == 2
 
-    @pytest.mark.parametrize("mode", ["per_symbol", "pooled", "lags"])
+    @pytest.mark.parametrize("pooled", [False, True])
+    @pytest.mark.parametrize(
+        "lags, lag_cols", [(None, None), (1, None), (1, ["close"])]
+    )
     def test_train_models_interval_lookahead_empties_train_warns(
-        self, scope, cache_date_fields, mode
+        self, scope, cache_date_fields, pooled, lags, lag_cols
     ):
         interval = 2
         dates = np.array(
             ["2020-01-06", "2020-01-07", "2020-01-08", "2020-01-09"],
             dtype="datetime64[D]",
         )
-        symbols = ["SPY", "AAPL"] if mode == "pooled" else ["SPY"]
+        symbols = ["SPY", "AAPL"] if pooled else ["SPY"]
         frames = {sym: self._make_symbol_df(sym, dates) for sym in symbols}
         df = pd.concat(frames.values(), ignore_index=True)
         interval_data = IntervalData()
@@ -1457,27 +1460,31 @@ class TestIntervalModels:
             interval_data.compressed[(sym, interval)] = compress_symbol_df(
                 sym_df, interval, frozenset(), 86400.0
             )
+
+        def train_fn(symbol, train_df, test_df, **kwargs):
+            assert train_df.empty
+            assert len(test_df) == len(symbols)
+            assert train_df.columns.equals(test_df.columns)
+            assert train_df["date"].dtype == test_df["date"].dtype
+            if lags is not None:
+                cols = lag_cols or test_df.columns.difference(
+                    ["symbol", "date"]
+                )
+                width = len(cols) * (lags + 1)
+                assert kwargs["lag_train"].shape == (0, width)
+                assert kwargs["lag_test"].shape == (len(test_df), width)
+            return FakeModel(symbol, np.zeros(len(test_df)))
+
+        model(
+            "empty_la_model",
+            train_fn,
+            pooled=pooled,
+            lags=lags,
+            lag_cols=lag_cols,
+        )
         pooled_model_groups = None
-        if mode == "pooled":
-
-            def train_fn(symbols_arg, train_df, test_df):
-                return FakeModel("pooled", np.array([1.0]))
-
-            model("empty_la_model", train_fn, [], pooled=True)
-        elif mode == "lags":
-
-            def train_fn(symbol, train_df, test_df, **kwargs):
-                return FakeModel(symbol, np.zeros(len(test_df)))
-
-            model("empty_la_model", train_fn, [], lags=1)
-        else:
-
-            def train_fn(symbol, train_df, test_df):
-                return FakeModel(symbol, np.zeros(len(test_df)))
-
-            model("empty_la_model", train_fn, [])
         tf_model_name = model_interval_name("empty_la_model", interval)
-        if mode == "pooled":
+        if pooled:
             pooled_model_groups = {(tf_model_name, 1): frozenset(symbols)}
         model_syms = [
             ModelSymbol(tf_model_name, sym) for sym in sorted(symbols)
