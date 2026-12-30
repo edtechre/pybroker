@@ -368,6 +368,15 @@ class TestSymbolSelector:
         strategy.walkforward(windows=1, train_size=0.5, lookahead=1)
         assert set(seen_symbols) == {"BBB"}
 
+    def test_walkforward_keeps_input_dates_tz_aware(self):
+        df = _selector_universe_df({"AAA": 100, "BBB": 500}, num_bars=8)
+        df["date"] = df["date"].dt.tz_localize("US/Eastern")
+        expected = df.copy()
+        strategy = Strategy(df, "2020-01-01", "2020-01-10")
+        strategy.add_execution(_buy_once, lambda _df: ["BBB"])
+        strategy.walkforward(windows=1, train_size=0.5, lookahead=1)
+        pd.testing.assert_frame_equal(df, expected)
+
     def test_selector_with_datasource_raises(self):
         class FakeSource(DataSource):
             def _fetch_data(
