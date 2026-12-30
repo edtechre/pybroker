@@ -649,7 +649,12 @@ def calmar_ratio(returns: NDArray[np.float64], bars_per_year: int) -> float:
         # fails an Optuna trial. A wiped-out account is a total annual loss.
         cagr = -1.0
     else:
-        cagr = growth ** (bars_per_year / len(returns)) - 1.0
+        try:
+            cagr = growth ** (bars_per_year / len(returns)) - 1.0
+        except OverflowError:
+            # Annualizing a short intraday run can exceed float range.
+            # Match annual_total_return_percent and keep the backtest result.
+            return np.inf
     return float(cagr / max_dd)
 
 

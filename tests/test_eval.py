@@ -377,6 +377,8 @@ def test_max_drawdown(values, expected_dd):
         # A bar losing 100% zeroes the compounded curve: CAGR is a total
         # annual loss, not NaN.
         ([0.05, -1.0], 252, -1.0),
+        # Annualizing two minute returns can overflow even with a drawdown.
+        ([0.02, -0.001], 252 * 390, float("inf")),
         # No drawdown to divide by: unbounded, not worst-possible.
         ([1, 1, 1, 1], 252, float("inf")),
         ([1], 252, float("inf")),
