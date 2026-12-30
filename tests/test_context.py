@@ -20,6 +20,7 @@ from pybroker.context import (
     set_exec_ctx_data,
 )
 from pybroker.portfolio import Order, Portfolio, Position, Trade
+from pybroker.strategy import Strategy
 
 
 @pytest.fixture()
@@ -722,6 +723,26 @@ def test_set_target_shares_when_overweight(ctx, symbol, portfolio):
     ctx.set_target_shares(target, dir="long")
     assert ctx.sell_shares == 100
     assert ctx.buy_shares is None
+
+
+@pytest.mark.parametrize("side", ["long", "short"])
+def test_set_target_shares_reduction_cannot_reverse_stopped_position(
+    minute_bars_df, side
+):
+    df = minute_bars_df.iloc[:3]
+
+    def exec_fn(ctx):
+        if ctx.bars == 1:
+            ctx.set_target_shares(0.5, dir=side)
+            ctx.hold_bars = 1
+        elif ctx.bars == 2:
+            # The bar stop will close the position before this order fills.
+            ctx.set_target_shares(0.25, dir=side)
+
+    strategy = Strategy(df, df["date"].iloc[0], df["date"].iloc[-1])
+    strategy.add_execution(exec_fn, "SPY")
+    result = strategy.backtest()
+    assert result.orders["order_type"].tolist() == ["market", "stop_bar"]
 
 
 def test_set_target_shares_when_at_target(ctx, symbol, portfolio):
