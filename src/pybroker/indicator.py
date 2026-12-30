@@ -845,11 +845,11 @@ def macd(
     smoothing: float = 0.0,
     scale: float = 1.0,
 ) -> Indicator:
-    """Moving Average Convergence Divergence.
+    """Moving Average Convergence Divergence using the high, low, and close
+    prices of each bar.
 
     Args:
         name: Indicator name.
-        field: :class:`pybroker.common.BarData` field name.
         short_length: Short-term lookback.
         long_length: Long-term lookback.
         smoothing: Compute MACD minus smoothed if >= 2.
