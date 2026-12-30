@@ -21,9 +21,13 @@ from pybroker.eval import (
     DrawdownMetrics,
     EvalMetrics,
     EvaluateMixin,
+    _bca_boot_conf_generic,
+    _jackknife_sharpe,
+    _seed_bootstrap,
     annual_total_return_percent,
     avg_profit_loss,
     bca_boot_conf,
+    bootstrap_eval_all,
     calmar_ratio,
     conf_profit_factor,
     conf_sharpe_ratio,
@@ -239,6 +243,45 @@ def test_profit_factor(values, expected_pf):
 def test_sharpe_ratio(values, obs, expected_sharpe):
     sharpe = sharpe_ratio(np.array(values), obs)
     assert truncate(sharpe, 6) == truncate(expected_sharpe, 6)
+
+
+@pytest.mark.parametrize(
+    "x",
+    [
+        np.array([0.01] * 7 + [-0.02]),
+        np.array([-0.02] + [0.01] * 7),
+        np.array([0.01, -0.02, 0.01, 0.01]),
+        np.full(7, 0.01),
+        np.array([0.1, 0.2]),
+    ],
+)
+def test_jackknife_sharpe_matches_leave_one_out(x):
+    expected = [sharpe_ratio(np.delete(x, i)) for i in range(len(x))]
+    np.testing.assert_allclose(_jackknife_sharpe(x), expected, rtol=1e-7)
+
+
+def test_jackknife_sharpe_when_removing_loss_leaves_constant_returns():
+    x = np.full(100_001, 0.001)
+    x[-1] = -0.02
+    assert _jackknife_sharpe(x)[-1] == 0.0
+
+
+@pytest.mark.parametrize(
+    "x",
+    [
+        np.array([0.01] * 7 + [-0.02]),
+        np.array([-0.009] + [0.001] * 10),
+        np.array([0.01] * 4 + [-0.07] + [0.01] * 4),
+        np.array([1.0] * 9 + [6.0] * 2) / 1024,
+    ],
+)
+def test_sharpe_intervals_match_generic_with_repeated_returns(x):
+    _seed_bootstrap(42)
+    expected = _bca_boot_conf_generic(x, 2000, sharpe_ratio)
+    _seed_bootstrap(42)
+    assert conf_sharpe_ratio(x, 2000) == expected
+    _seed_bootstrap(42)
+    assert bootstrap_eval_all(x * 100, x, 2000, 0)[1] == expected
 
 
 def test_conf_sharpe_ratio_when_constant_returns_then_zero():
