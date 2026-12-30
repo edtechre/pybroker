@@ -3301,11 +3301,14 @@ def test_adx_computes_at_exactly_two_lookbacks_of_data():
     assert np.count_nonzero(np.asarray(adx(high, low, close, 14)))
 
 
-def test_adx_warmup_is_unchanged_when_more_bars_are_appended():
-    lookback = 14
-    _, high, low, close, _ = _ohlcv(n=2 * lookback)
+@pytest.mark.parametrize("lookback", [1, 2, 14])
+def test_adx_starts_at_two_lookbacks_and_ignores_later_bars(lookback):
+    first = 2 * lookback - 1
+    _, high, low, close, _ = _ohlcv(n=4 * lookback)
     full = adx(high, low, close, lookback)
-    for n in range(len(close)):
+    np.testing.assert_array_equal(full[:first], 0)
+    assert full[first] != 0
+    for n in range(len(close) + 1):
         np.testing.assert_array_equal(
             adx(high[:n], low[:n], close[:n], lookback), full[:n]
         )
