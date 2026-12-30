@@ -8587,3 +8587,44 @@ def test_nan_limit_price_raises_clear_error():
     strategy.add_execution(exec_fn, "A")
     with pytest.raises(ValueError, match="buy_limit_price.*'A'"):
         strategy.backtest(calc_bootstrap=False)
+
+
+@pytest.mark.parametrize("side", ["long", "short"])
+def test_exit_on_last_bar_when_last_bar_is_nan_then_exits_on_prior_bar(side):
+    """A symbol halted on its final bar must exit at its last priced bar."""
+    dates = pd.date_range("2021-01-04", periods=6, freq="B")
+    prices = np.arange(100.0, 106.0)
+    df = pd.concat(
+        [
+            pd.DataFrame(
+                dict(
+                    symbol=symbol,
+                    date=dates,
+                    open=prices,
+                    high=prices,
+                    low=prices,
+                    close=prices,
+                )
+            )
+            for symbol in ("A", "B")
+        ],
+        ignore_index=True,
+    )
+    df.loc[5, ["open", "high", "low", "close"]] = np.nan
+
+    def exec_fn(ctx):
+        if ctx.bars == 1:
+            if side == "long":
+                ctx.buy_shares = 10
+            else:
+                ctx.sell_shares = 10
+
+    strategy = Strategy(
+        df, dates[0], dates[-1], StrategyConfig(exit_on_last_bar=True)
+    )
+    strategy.add_execution(exec_fn, ["A", "B"])
+    result = strategy.backtest(calc_bootstrap=False)
+    trades = result.trades.set_index("symbol")
+    assert trades["exit_date"].to_dict() == {"A": dates[4], "B": dates[5]}
+    assert trades["exit"].to_dict() == {"A": 104, "B": 105}
+    assert result.metrics.unrealized_pnl == 0
