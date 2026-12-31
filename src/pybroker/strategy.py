@@ -878,15 +878,18 @@ class BacktestMixin:
                 )
             for sym, ctx in active_iter:
                 sym_end_index[sym] += 1
-                if warmup and sym_end_index[sym] <= warmup:
-                    continue
-                active_ctxs[sym] = ctx
-                set_exec_ctx_data(ctx, date)
-                if (
+                is_exit_bar = bool(
                     exit_dates
                     and sym in exit_dates
                     and date == exit_dates[sym]
-                ):
+                )
+                if warmup and sym_end_index[sym] <= warmup:
+                    if is_exit_bar:
+                        exit_ctxs.append(ctx)
+                    continue
+                active_ctxs[sym] = ctx
+                set_exec_ctx_data(ctx, date)
+                if is_exit_bar:
                     exit_ctxs.append(ctx)
             is_cover_sched = date in cover_sched
             is_buy_sched = date in buy_sched
