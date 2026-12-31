@@ -76,6 +76,10 @@ class TestFixedSlippageModel:
         with pytest.raises(ValueError, match=re.escape("bps must be < 10000")):
             FixedSlippageModel(bps=bps)
 
+    def test_init_when_non_finite_bps_then_error(self):
+        with pytest.raises(ValueError, match=re.escape("bps must be finite.")):
+            FixedSlippageModel(bps=NAN)
+
     def test_sell_price_stays_positive_at_max_bps(self):
         _, price = FixedSlippageModel(bps=9_999).apply_slippage(
             _fill_ctx("sell")
@@ -168,6 +172,30 @@ class TestVolatilitySlippageModel:
         ctx = _fill_ctx(side, atr=NAN)
         assert model.apply_slippage(ctx) == (ctx.shares, ctx.fill_price)
 
+    @pytest.mark.parametrize("scale", [NAN, float("inf")])
+    def test_init_when_non_finite_scale_then_error(self, scale):
+        with pytest.raises(
+            ValueError, match=re.escape("scale must be finite.")
+        ):
+            VolatilitySlippageModel(scale=scale)
+
+    def test_init_when_non_finite_atr_period_then_error(self):
+        with pytest.raises(
+            ValueError, match=re.escape("atr_period must be >= 1.")
+        ):
+            VolatilitySlippageModel(atr_period=NAN)  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize("side", ["buy", "sell"])
+    def test_when_atr_inf_then_unadjusted(self, side):
+        model = VolatilitySlippageModel(atr_period=1, scale=0.1)
+        ctx = _fill_ctx(side, atr=2.5)
+        ctx.col_scope.fetch_dict.return_value = {
+            "high": np.array([100.0, float("inf")]),
+            "low": np.array([100.0, 100.0]),
+            "close": np.array([100.0, 101.0]),
+        }
+        assert model.apply_slippage(ctx) == (ctx.shares, ctx.fill_price)
+
     def test_when_warmup_then_unadjusted(self):
         # The fill bar is only the 2nd bar, so a 2-period ATR has no full
         # window yet.
@@ -252,7 +280,20 @@ class TestVolumeSlippageModel:
         ctx = _fill_ctx("buy", volume=0)
         assert model.apply_slippage(ctx) == (ctx.shares, ctx.fill_price)
 
-    @pytest.mark.parametrize("volume", [NAN, None])
+    def test_init_when_non_finite_params_then_error(self):
+        for bad in (NAN, float("inf")):
+            with pytest.raises(
+                ValueError, match=re.escape("price_impact must be finite.")
+            ):
+                VolumeSlippageModel(price_impact=bad)
+            with pytest.raises(
+                ValueError, match=re.escape("volume_limit must be finite.")
+            ):
+                VolumeSlippageModel(volume_limit=bad)
+
+    @pytest.mark.parametrize(
+        "volume", [NAN, None, float("inf"), float("-inf")]
+    )
     def test_when_volume_missing_then_unadjusted_and_warns(self, volume):
         model = VolumeSlippageModel()
         ctx = _fill_ctx("buy", volume=volume)
