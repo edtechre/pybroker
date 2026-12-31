@@ -947,7 +947,8 @@ def adx(
         lookback: Number of lookback bars.
 
     Returns:
-        :class:`numpy.ndarray` of computed values.
+        :class:`numpy.ndarray` of computed values. The first
+        ``2 * lookback - 1`` values are zero.
     """
     assert len(high) == len(low) and len(high) == len(close)
     assert lookback > 0
