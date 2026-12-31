@@ -4435,6 +4435,62 @@ def test_capture_bar_when_no_data_holds_at_last_mark(type):
 
 
 @pytest.mark.parametrize(
+    "ops, expected_margin",
+    [
+        # Partial cover on an unmarked bar shrinks margin from 100*100 to 40*100.
+        ([("buy", Decimal(60), Decimal(90))], Decimal(4_000)),
+        # Adding to a short on an unmarked bar includes the new unmarked shares.
+        ([("sell", Decimal(50), Decimal(120))], Decimal(16_000)),
+        # Partial cover followed by an additional short on the same unmarked bar.
+        (
+            [
+                ("buy", Decimal(40), Decimal(90)),
+                ("sell", Decimal(20), Decimal(120)),
+            ],
+            Decimal(8_400),
+        ),
+    ],
+)
+def test_capture_bar_short_margin_updates_on_missing_bar(ops, expected_margin):
+    """Short margin and portfolio notional must reflect live marked value when
+    a previously marked short has no bar on the current date."""
+    portfolio = Portfolio(CASH, record_portfolio_bars=True)
+    portfolio.sell(DATE_1, SYMBOL_1, Decimal(100), Decimal(100))
+    _mark(portfolio, DATE_1, {SYMBOL_1: Decimal(100)})
+    assert portfolio.margin == Decimal(10_000)
+    for side, shares, price in ops:
+        if side == "buy":
+            portfolio.buy(DATE_2, SYMBOL_1, shares, price)
+        else:
+            portfolio.sell(DATE_2, SYMBOL_1, shares, price)
+    _capture_bar_without_data(portfolio, DATE_2)
+    bar = portfolio.bars[-1]
+    assert portfolio.short_positions[SYMBOL_1].margin == expected_margin
+    assert portfolio.margin == expected_margin
+    assert bar.margin == expected_margin
+    assert bar.notional == expected_margin
+
+
+def test_capture_bar_short_margin_updates_on_nan_close():
+    """A NaN close bar is treated as no bar and must also refresh short margin
+    from live shares after a partial cover."""
+    portfolio = Portfolio(CASH, record_portfolio_bars=True)
+    portfolio.sell(DATE_1, SYMBOL_1, Decimal(100), Decimal(100))
+    _mark(portfolio, DATE_1, {SYMBOL_1: Decimal(100)})
+    portfolio.buy(DATE_2, SYMBOL_1, Decimal(60), Decimal(90))
+    df = pd.DataFrame(
+        [[SYMBOL_1, DATE_2, np.nan, np.nan, np.nan]],
+        columns=["symbol", "date", "close", "low", "high"],
+    ).set_index(["symbol", "date"])
+    portfolio.capture_bar(DATE_2, ColumnScope(df), {SYMBOL_1: 2})
+    bar = portfolio.bars[-1]
+    assert portfolio.short_positions[SYMBOL_1].margin == Decimal(4_000)
+    assert portfolio.margin == Decimal(4_000)
+    assert bar.margin == Decimal(4_000)
+    assert bar.notional == Decimal(4_000)
+
+
+@pytest.mark.parametrize(
     "fee_mode, fee_amount",
     [
         (FeeMode.PER_SHARE, 1.0),
