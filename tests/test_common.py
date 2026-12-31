@@ -6,8 +6,10 @@ This code is licensed under Apache 2.0 with Commons Clause license
 (see LICENSE for details).
 """
 
+import copy
 import numpy as np
 import pandas as pd
+import pickle
 import pytest
 import re
 from datetime import date, datetime, timedelta
@@ -69,6 +71,35 @@ def test_bar_data_get_custom_data_when_no_attr_then_error():
         AttributeError, match=re.escape("Attribute 'foo' not found.")
     ):
         bar_data.foo
+
+
+@pytest.mark.parametrize(
+    "clone",
+    [
+        copy.copy,
+        copy.deepcopy,
+        lambda bar_data: pickle.loads(pickle.dumps(bar_data)),
+    ],
+    ids=["copy", "deepcopy", "pickle"],
+)
+@pytest.mark.parametrize("custom_data", [{}, {"foo": np.full(10, 7.0)}])
+def test_bar_data_copy_and_pickle(clone, custom_data):
+    bar_data = BarData(
+        date=np.full(10, np.datetime64("2022-02-02")),
+        open=np.full(10, 1.0),
+        high=np.full(10, 2.0),
+        low=np.full(10, 3.0),
+        close=np.full(10, 4.0),
+        volume=np.full(10, 5.0),
+        vwap=None,
+        **custom_data,
+    )
+    cloned = clone(bar_data)
+    pd.testing.assert_frame_equal(bars_to_df(cloned), bars_to_df(bar_data))
+    with pytest.raises(
+        AttributeError, match=re.escape("Attribute 'bar' not found.")
+    ):
+        cloned.bar
 
 
 def test_bars_to_df():
