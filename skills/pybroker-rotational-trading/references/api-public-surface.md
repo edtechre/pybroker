@@ -1383,6 +1383,11 @@ Contains extension classes.
 Retrieves data from `AKShare <https://akshare.akfamily.xyz/>`_.
 
 
+### `class SoSoValue`
+
+Fetches finalized daily US stock and ETF bars from `SoSoValue Develop <https://sosovalue.com/developer>`_.
+
+
 ### `class YQuery(proxies: Optional[dict]=None)`
 
 Retrieves data from Yahoo Finance using `Yahooquery <https://github.com/dpguthrie/yahooquery>`_\ .

@@ -248,7 +248,7 @@ STUBS: dict[str, list[tuple[str, list[str]]]] = {
             "src/pybroker/data.py",
             ["DataSource", "Alpaca", "AlpacaCrypto", "YFinance"],
         ),
-        ("src/pybroker/ext/data.py", ["AKShare", "YQuery"]),
+        ("src/pybroker/ext/data.py", ["AKShare", "SoSoValue", "YQuery"]),
         ("src/pybroker/interval.py", ["compress_bars"]),
         (
             "src/pybroker/scope.py",
