@@ -3275,6 +3275,22 @@ def test_stochastic_rsi_degenerate_window_does_not_read_out_of_bounds():
     assert len(stochastic_rsi(close, 15, 10, 3.0)) == 20
 
 
+@pytest.mark.parametrize("rsi_lookback, sto_lookback", [(5, 5), (14, 14)])
+def test_stochastic_rsi_is_steady_when_prices_stop_moving(
+    rsi_lookback, sto_lookback
+):
+    """The RSI of a price that stopped moving only changes by float rounding
+    noise, and dividing by its spread swung the reading between -50 and 50."""
+    _, _, _, close, _ = _ohlcv(n=200)
+    close = close.copy()
+    close[100:] = close[99]
+    values = np.asarray(stochastic_rsi(close, rsi_lookback, sto_lookback))
+    # From here on every RSI in the window is from after the last move.
+    start = 99 + sto_lookback
+    assert len(np.unique(values[:start])) > 2
+    np.testing.assert_array_equal(values[start:], -50.0)
+
+
 def test_returnv_when_base_is_zero_then_undefined():
     """A zero base price has no defined return; it used to raise."""
     values = np.ascontiguousarray([0.0, 1.0, 2.0, 3.0])
