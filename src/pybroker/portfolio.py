@@ -781,9 +781,9 @@ class Portfolio:
 
     def _get_stop_amount(self, stop: Stop, price: Decimal) -> Decimal:
         if stop.percent is not None:
-            return price * to_decimal(stop.percent) / 100
+            return price * stop.percent / 100
         if stop.points is not None:
-            return to_decimal(stop.points)
+            return stop.points
         raise ValueError("Stop amount not set.")
 
     def _add_stops(self, entry: Entry, stops: Iterable[Stop]):
