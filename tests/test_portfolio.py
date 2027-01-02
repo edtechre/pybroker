@@ -2590,6 +2590,129 @@ def test_trigger_long_trailing_stop(percent, points, expected_fill_price):
     )
 
 
+def _run_price_stop(
+    pos_type, stop_type, bars, *, percent=None, exit_price=None
+):
+    df = pd.DataFrame(bars)
+    df["symbol"] = SYMBOL_1
+    sym_end_index = {SYMBOL_1: 0}
+    col_scope = ColumnScope(df.set_index(["symbol", "date"]))
+    price_scope = PriceScope(col_scope, sym_end_index, True)
+    stop = Stop(
+        id=1,
+        symbol=SYMBOL_1,
+        stop_type=stop_type,
+        pos_type=pos_type,
+        percent=percent,
+        points=Decimal(10) if percent is None else None,
+        bars=None,
+        fill_price=None,
+        limit_price=None,
+        exit_price=exit_price,
+    )
+    portfolio = Portfolio(CASH)
+    open_position = portfolio.buy if pos_type == "long" else portfolio.sell
+    open_position(DATE_1, SYMBOL_1, SHARES_1, Decimal(100), stops=(stop,))
+    for date in bars["date"]:
+        sym_end_index[SYMBOL_1] += 1
+        portfolio.incr_bars()
+        portfolio.check_stops(date, price_scope)
+        portfolio.capture_bar(date, col_scope, sym_end_index, price_scope)
+    assert len(portfolio.trades) == 1
+    trade = portfolio.trades[0]
+    assert trade.stop == stop_type.value
+    assert portfolio.orders[-1].fill_price == trade.exit
+    assert portfolio.cash.is_finite()
+    return trade
+
+
+@pytest.mark.parametrize("extreme", [np.nan, np.inf, -np.inf])
+@pytest.mark.parametrize(
+    "pos_type, percent, expected_exit",
+    [
+        ("long", None, 96),
+        ("short", None, 104),
+        ("long", Decimal(10), Decimal("95.4")),
+        ("short", Decimal(10), Decimal("103.4")),
+    ],
+)
+def test_trailing_stop_keeps_last_level_on_nonfinite_extreme(
+    pos_type, percent, expected_exit, extreme
+):
+    bars = {
+        "date": [DATE_2, DATE_3, DATE_4],
+        "open": [100, 100, 100],
+        "low": [94, extreme if pos_type == "short" else 99, 95],
+        "high": [106, extreme if pos_type == "long" else 101, 105],
+        "close": [100, 100, 100],
+    }
+    trade = _run_price_stop(pos_type, StopType.TRAILING, bars, percent=percent)
+    assert trade.exit_date == DATE_4
+    assert trade.exit == expected_exit
+    assert trade.mae == -6
+    assert trade.mfe == 6
+
+
+@pytest.mark.parametrize("open_", [None, np.nan])
+@pytest.mark.parametrize(
+    "pos_type, stop_type, low, high, expected_exit",
+    [
+        ("long", StopType.TRAILING, 95, -np.inf, 96),
+        ("short", StopType.TRAILING, np.inf, 105, 104),
+        ("long", StopType.LOSS, 89, -np.inf, 90),
+        ("short", StopType.LOSS, np.inf, 111, 110),
+        ("long", StopType.PROFIT, np.inf, 111, 110),
+        ("short", StopType.PROFIT, 89, -np.inf, 90),
+    ],
+)
+def test_stop_when_open_and_opposite_extreme_nonfinite(
+    pos_type, stop_type, low, high, expected_exit, open_
+):
+    bars = {
+        "date": [DATE_2, DATE_3],
+        "low": [94, low],
+        "high": [106, high],
+        "close": [100, 100],
+    }
+    if open_ is not None:
+        bars["open"] = [100, open_]
+    trade = _run_price_stop(pos_type, stop_type, bars)
+    assert trade.exit_date == DATE_3
+    assert trade.exit == expected_exit
+
+
+@pytest.mark.parametrize(
+    "exit_price",
+    [None, PriceType.LOW, PriceType.HIGH, PriceType.MIDDLE, PriceType.AVERAGE],
+)
+@pytest.mark.parametrize(
+    "pos_type, stop_type, low, high, gap",
+    [
+        ("long", StopType.TRAILING, -np.inf, 101, 89),
+        ("short", StopType.TRAILING, 99, np.inf, 111),
+        ("long", StopType.LOSS, -np.inf, 101, 89),
+        ("short", StopType.LOSS, 99, np.inf, 111),
+        ("long", StopType.PROFIT, 99, np.inf, 111),
+        ("short", StopType.PROFIT, -np.inf, 101, 89),
+    ],
+)
+def test_stop_ignores_nonfinite_trigger_price(
+    pos_type, stop_type, low, high, gap, exit_price
+):
+    bars = {
+        "date": [DATE_2, DATE_3],
+        "open": [100, gap],
+        "low": [low, gap],
+        "high": [high, gap],
+        "close": [100, gap],
+    }
+    trade = _run_price_stop(pos_type, stop_type, bars, exit_price=exit_price)
+    assert trade.exit_date == DATE_3
+    assert trade.exit == gap
+    assert trade.mae == (-1 if stop_type == StopType.PROFIT else -11)
+    assert trade.mfe == (11 if stop_type == StopType.PROFIT else 1)
+
+
 def test_trigger_short_bar_stop():
     expected_fill_price = Decimal(200)
     df = pd.DataFrame(
