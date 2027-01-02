@@ -78,7 +78,7 @@ class StrategyConfig:
         interest_rate: Annual interest rate, in percent, applied to net cash
             balance (``cash - margin_loan``). Charges interest when net cash
             is negative and credits interest when net cash is positive.
-            Accrues once per bar at ``interest_rate / bars_per_year``, so
+            Accrues once per bar at ``interest_rate / 100 / bars_per_year``, so
             :attr:`.bars_per_year` is required when this is set.
             Defaults to ``0`` (disabled).
         record_portfolio_bars: When ``True``, append full
