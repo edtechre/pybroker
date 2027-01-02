@@ -8628,3 +8628,70 @@ def test_exit_on_last_bar_when_last_bar_is_nan_then_exits_on_prior_bar(side):
     assert trades["exit_date"].to_dict() == {"A": dates[4], "B": dates[5]}
     assert trades["exit"].to_dict() == {"A": 104, "B": 105}
     assert result.metrics.unrealized_pnl == 0
+
+
+@pytest.mark.parametrize("side", ["long", "short"])
+def test_walkforward_exit_on_last_bar_during_warmup(side):
+    """A symbol whose final bar falls inside a later walkforward window's
+    warmup must still liquidate when exit_on_last_bar is enabled, without
+    running the execution callback during warmup."""
+    dates = pd.bdate_range("2024-01-02", periods=20)
+    rows = []
+    for i, date in enumerate(dates):
+        rows.append(
+            dict(
+                symbol="A",
+                date=date,
+                open=100.0 + i,
+                high=101.0 + i,
+                low=99.0 + i,
+                close=100.0 + i,
+                volume=1e6,
+            )
+        )
+        # B delists at dates[13], which is bar 2 of Window 2 (inside warmup=3).
+        if i <= 13:
+            rows.append(
+                dict(
+                    symbol="B",
+                    date=date,
+                    open=50.0 + i,
+                    high=51.0 + i,
+                    low=49.0 + i,
+                    close=50.0 + i,
+                    volume=1e6,
+                )
+            )
+    df = pd.DataFrame(rows)
+    b_exec_calls = []
+
+    def exec_fn(ctx):
+        if ctx.symbol == "B":
+            b_exec_calls.append((ctx.bars, dates[13] in ctx.date))
+            if ctx.bars <= 3:
+                return
+        if side == "long" and not ctx.long_pos():
+            ctx.buy_shares = 10
+        elif side == "short" and not ctx.short_pos():
+            ctx.sell_shares = 10
+
+    strategy = Strategy(
+        df,
+        dates[0],
+        dates[-1],
+        StrategyConfig(initial_cash=100_000, exit_on_last_bar=True),
+    )
+    strategy.add_execution(exec_fn, ["A", "B"])
+    result = strategy.walkforward(
+        windows=3, train_size=0.5, lookahead=1, warmup=3, calc_bootstrap=False
+    )
+    b_trades = result.trades[result.trades["symbol"] == "B"]
+    assert len(b_trades) == 1
+    assert b_trades.iloc[0]["type"] == side
+    assert b_trades.iloc[0]["exit_date"] == dates[13]
+    assert result.metrics.unrealized_pnl == 0
+    # Warmup still suppresses exec_fn on B's bars in Window 2, including its
+    # final bar dates[13].
+    assert b_exec_calls
+    assert all(bars > 3 for bars, _ in b_exec_calls)
+    assert not any(on_last for _, on_last in b_exec_calls)
