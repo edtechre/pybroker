@@ -402,10 +402,8 @@ def _pending_order_priority(pending: PendingOrder) -> tuple[int, int]:
 
     The scheduled path places covers before sells before buys so that capital
     and position slots an exit frees are available to entries on the same bar.
-    Orders filled from this loop -- persistent limit retries, and orders whose
-    execution bar fell in a later walkforward window -- have to observe the
-    same precedence or a boundary bar silently inverts it. The id breaks ties
-    so the order is stable.
+    Persistent limit retries have to observe the same precedence or a retry
+    bar silently inverts it. The id breaks ties so the order is stable.
     """
     if pending.type == "buy":
         rank = 0 if pending.exit_pos_type == "short" else 2
@@ -853,9 +851,9 @@ class BacktestMixin:
         date_to_syms, calendar_aligned = _date_to_active_syms(
             sym_exec_dates, test_dates
         )
-        cover_sched: dict[np.datetime64, list[ExecResult]] = defaultdict(list)
-        buy_sched: dict[np.datetime64, list[ExecResult]] = defaultdict(list)
-        sell_sched: dict[np.datetime64, list[ExecResult]] = defaultdict(list)
+        cover_sched = pending_order_scope.cover_sched
+        buy_sched = pending_order_scope.buy_sched
+        sell_sched = pending_order_scope.sell_sched
         logger = StaticScope.instance().logger
         logger.backtest_executions_start(test_dates)
         cover_results: deque[ExecResult] = deque()
@@ -1116,10 +1114,8 @@ class BacktestMixin:
             raise ValueError("Dates not found.")
         logger = StaticScope.instance().logger
         date = None
-        in_window = False
         if date_loc + delay < len(dates):
             date = dates[date_loc + delay]
-            in_window = True
         elif master_col_scope is not None:
             # The delayed bar lies past this window's test range. Resolving it
             # against the whole dataset is what keeps a signal on a window's
@@ -1165,12 +1161,7 @@ class BacktestMixin:
                 stops=stops,
                 exit_pos_type=result.exit_pos_type,
             )
-            if in_window:
-                sched[date].append(result)
-            # Else the order executes in a later window, whose bar loop has no
-            # entry in this window's schedule to place it from. It stays in the
-            # shared PendingOrderScope, and _process_persistent_orders adopts
-            # it on its execution date.
+            sched[date].append(result)
             logger.debug_schedule_order(date, result)
         else:
             logger.debug_unscheduled_order(result)
