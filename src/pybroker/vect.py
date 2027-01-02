@@ -681,6 +681,12 @@ def stochastic_rsi(
                 max_val = work1[i - j]
             if work1[i - j] < min_val:
                 min_val = work1[i - j]
+        # Relative, as in price_volume_fit: while prices stand still the RSI
+        # only moves by float rounding noise, and dividing by it swung the
+        # reading between -50 and 50. Read it as the flat window it is.
+        if max_val - min_val <= 1.0e-12 * (1.0 + max_val):
+            output[i] = -50.0
+            continue
         output[i] = (
             100.0 * (work1[i] - min_val) / (max_val - min_val + 1.0e-60) - 50.0
         )
