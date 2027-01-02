@@ -946,6 +946,11 @@ def ulcer_index(
             else:
                 dd[i] = (values[i] - peak) / peak * 100
         return np.sqrt(np.mean(np.square(dd)))
+    if period <= 0:
+        # Match vect._verify_input before checking ``n < period``: highv
+        # returns early on an empty array, so ``period <= 0`` with empty
+        # ``values`` would otherwise index out of bounds in this kernel.
+        assert period > 0, "n needs to be >= 1."
     if n < period:
         return 0
     start = period - 1

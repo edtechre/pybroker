@@ -474,6 +474,18 @@ def test_ulcer_index_when_invalid_period_then_error(values, period):
         ulcer_index(np.array(values), period)
 
 
+@pytest.mark.parametrize("period", [0, -1, -100])
+def test_ulcer_index_when_empty_and_invalid_period_then_error(period):
+    """Empty input with non-positive period must fail the same way as non-empty
+    input instead of falling through into a negative-index out-of-bounds read
+    on the empty array returned by ``highv``."""
+    empty = np.array([], dtype=np.float64)
+    with pytest.raises(AssertionError, match=re.escape("n needs to be >= 1.")):
+        ulcer_index(empty, period)
+    with pytest.raises(AssertionError, match=re.escape("n needs to be >= 1.")):
+        ulcer_index.py_func(empty, period)
+
+
 @pytest.mark.parametrize(
     "values, period, ui, expected_upi",
     [
