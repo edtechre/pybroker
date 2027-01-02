@@ -313,7 +313,13 @@ class BarData:
         self._custom_col_data = kwargs
 
     def __getattr__(self, attr):
-        if self._custom_col_data and attr in self._custom_col_data:
+        # copy and pickle look up attributes before the instance state is
+        # restored, when reading _custom_col_data would recurse forever.
+        if (
+            attr != "_custom_col_data"
+            and self._custom_col_data
+            and attr in self._custom_col_data
+        ):
             return self._custom_col_data[attr]
         raise AttributeError(f"Attribute {attr!r} not found.")
 
