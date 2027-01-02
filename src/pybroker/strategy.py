@@ -2800,6 +2800,7 @@ class Strategy(
                 tf_seconds=tf_seconds,
                 between_time=between_time,
                 days=day_ids,
+                source=self._cache_data_source(adjust),
             )
             date_col = DataCol.DATE.value
             master_store = symbol_array_store_from_frame(
@@ -3182,6 +3183,11 @@ class Strategy(
                         tf_seconds=tf_seconds,
                         between_time=between_time,
                         days=days,
+                        source=(
+                            None
+                            if global_cache_date_fields is None
+                            else global_cache_date_fields.source
+                        ),
                     ),
                     parallel_models=parallel_models,
                     pooled_model_groups=pooled_model_groups,
@@ -3424,6 +3430,14 @@ class Strategy(
             symbol_store=symbol_store,
             hyperparams=hyperparams,
         )
+
+    def _cache_data_source(self, adjust: Optional[Any]) -> Optional[str]:
+        """Identifies the data that indicators and models are computed from.
+        Used as ``CacheDateFields.source``.
+        """
+        if not isinstance(self._data_source, DataSource):
+            return None
+        return f"{self._data_source._cache_source()}:adjust={adjust!r}"
 
     def _fetch_data(
         self, timeframe: str, adjust: Optional[Any]

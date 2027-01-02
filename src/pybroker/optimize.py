@@ -1240,6 +1240,10 @@ class OptimizeMixin:
             self, *args: Any, **kwargs: Any
         ) -> dict[IndicatorSymbol, pd.Series]: ...
 
+        def _cache_data_source(
+            self, adjust: Optional[Any]
+        ) -> Optional[str]: ...
+
         def _fetch_data(self, *args: Any, **kwargs: Any) -> pd.DataFrame: ...
 
         def _to_day_ids(self, *args: Any, **kwargs: Any) -> Any: ...
@@ -1279,6 +1283,7 @@ class OptimizeMixin:
         between_time: Optional[tuple[str, str]],
         days: Optional[Any],
         lookahead: int,
+        cache_source: Optional[str] = None,
     ) -> dict[ModelSymbol, TrainedModel]:
         if not any(execution.model_names for execution in window_executions):
             return {}
@@ -1333,6 +1338,7 @@ class OptimizeMixin:
                 tf_seconds=tf_seconds,
                 between_time=between_time,
                 days=days,
+                source=cache_source,
             ),
             pooled_model_groups=pooled_model_groups,
             interval_data=interval_data,
@@ -1706,6 +1712,7 @@ class OptimizeMixin:
                 tf_seconds=tf_seconds,
                 between_time=between_time,
                 days=day_ids,
+                source=self._cache_data_source(adjust),
             )
             master_store = symbol_array_store_from_frame(
                 _ensure_range_index(df)
@@ -1814,6 +1821,7 @@ class OptimizeMixin:
                 between_time=between_time,
                 days=day_ids,
                 lookahead=lookahead,
+                cache_source=cache_date_fields.source,
             )
             bundle = make_objective(
                 self,
@@ -2120,6 +2128,7 @@ class OptimizeMixin:
                     between_time=cache_date_fields.between_time,
                     days=cache_date_fields.days,
                     lookahead=lookahead,
+                    cache_source=cache_date_fields.source,
                 )
                 bundle = make_objective(
                     self,
@@ -2273,6 +2282,7 @@ class OptimizeMixin:
                 between_time=cache_date_fields.between_time,
                 days=cache_date_fields.days,
                 lookahead=lookahead,
+                cache_source=cache_date_fields.source,
             )
             _, test_store, history_store = self._build_window_stores(
                 master_store=master_store,
