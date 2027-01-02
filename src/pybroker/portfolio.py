@@ -1618,6 +1618,8 @@ class Portfolio:
                     # is ``entry_notional + pnl``, which equals
                     # ``2 * entry_notional - marked``.
                     marked = pos._marked_value()
+                    if pos.close.is_finite() and pos.close > 0:
+                        pos.margin = marked
                     market_value_parts.append(
                         float(2 * entry_notional - marked)
                     )
