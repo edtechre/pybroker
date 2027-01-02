@@ -114,7 +114,7 @@ class ExecResult:
             order exits, either ``long`` or ``short``, or ``None`` when the
             order is not an exit. Set by :meth:`.ExecContext.sell_all_shares`,
             :meth:`.ExecContext.cover_all_shares`, and
-            :meth:`.ExecContext.set_target_shares` with a target of zero. An
+            :meth:`.ExecContext.set_target_shares` when reducing a position. An
             order carrying this is clamped at fill time to the shares still
             held, so it can only ever close a position and never flip one.
     """
@@ -494,9 +494,8 @@ class ExecContext:
 
         self._cover: bool = False
         self._exiting_pos: bool = False
-        # Position whose stops an exit helper asked to disarm. Held until
-        # to_result emits the order, since rotation discards orders set by an
-        # execution function and a portfolio mutation cannot be taken back.
+        # Position that bounds the order size at fill time. Held until
+        # to_result emits the order, since rotation can discard it.
         self._exit_stop_pos: Optional[Position] = None
 
     @property
@@ -1259,16 +1258,9 @@ class ExecContext:
     def _exit_target_pos(
         self, pos: Position, target_shares: Union[Decimal, int]
     ):
-        """Disarms ``pos``'s stops when a target of zero closes it out.
-
-        Mirrors :meth:`.sell_all_shares`. Without this, a stop firing on the
-        bar the exit order fills would close the position first, leaving the
-        scheduled order to open a position in the opposite direction.
-        """
-        if target_shares > 0:
-            return
+        """Clamp even a partial reduction to the shares left after stops."""
         self._exit_stop_pos = pos
-        self._exiting_pos = True
+        self._exiting_pos = target_shares == 0
 
     def cancel_pending_order(self, order_id: int) -> bool:
         """Cancels a :class:`pybroker.scope.PendingOrder` with ``order_id``."""
