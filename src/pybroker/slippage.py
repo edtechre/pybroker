@@ -93,7 +93,7 @@ def _fetch_scalar(
     so that callers can distinguish missing data from a genuine ``0``.
     """
     value = col_scope.fetch_value(symbol, name, end_index)
-    if value is None or math.isnan(value):
+    if value is None or not math.isfinite(value):
         return None
     return value
 
@@ -180,6 +180,8 @@ class FixedSlippageModel(SlippageModel):
     """
 
     def __init__(self, bps: float = 5):
+        if not math.isfinite(bps):
+            raise ValueError("bps must be finite.")
         if bps < 0:
             raise ValueError("bps must be >= 0.")
         if bps >= _MAX_BPS:
@@ -233,8 +235,10 @@ class VolatilitySlippageModel(SlippageModel):
     """
 
     def __init__(self, atr_period: int = 14, scale: float = 0.1):
-        if atr_period < 1:
+        if not math.isfinite(atr_period) or atr_period < 1:
             raise ValueError("atr_period must be >= 1.")
+        if not math.isfinite(scale):
+            raise ValueError("scale must be finite.")
         if scale < 0:
             raise ValueError("scale must be >= 0.")
         self.atr_period = atr_period
@@ -279,7 +283,7 @@ class VolatilitySlippageModel(SlippageModel):
         atr_value = atr(
             high[-window:], low[-window:], close[-window:], self.atr_period
         )[-1]
-        if math.isnan(atr_value):
+        if not math.isfinite(atr_value):
             return ctx.shares, ctx.fill_price
         adjustment = self._scale * to_decimal(atr_value)
         price = _adverse_price(ctx.side, ctx.fill_price, adjustment)
@@ -333,10 +337,15 @@ class VolumeSlippageModel(SlippageModel):
         price_impact: float = 0.1,
         volume_limit: Optional[float] = 0.025,
     ):
+        if not math.isfinite(price_impact):
+            raise ValueError("price_impact must be finite.")
         if price_impact < 0:
             raise ValueError("price_impact must be >= 0.")
-        if volume_limit is not None and volume_limit < 0:
-            raise ValueError("volume_limit must be >= 0.")
+        if volume_limit is not None:
+            if not math.isfinite(volume_limit):
+                raise ValueError("volume_limit must be finite.")
+            if volume_limit < 0:
+                raise ValueError("volume_limit must be >= 0.")
         self.price_impact = price_impact
         self.volume_limit = volume_limit
         self._cap_enabled = volume_limit is not None and volume_limit > 0
