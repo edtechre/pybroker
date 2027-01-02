@@ -780,7 +780,11 @@ class Portfolio:
         raise ValueError("Stop amount not set.")
 
     def _get_stop_amount(self, stop: Stop, price: Decimal) -> Decimal:
-        return to_decimal(self._get_stop_amount_f(stop, float(price)))
+        if stop.percent is not None:
+            return price * stop.percent / 100
+        if stop.points is not None:
+            return stop.points
+        raise ValueError("Stop amount not set.")
 
     def _add_stops(self, entry: Entry, stops: Iterable[Stop]):
         # Stops arrive as a frozenset, whose iteration order depends on the
@@ -795,8 +799,10 @@ class Portfolio:
             entry.stops.append(stop)
             if stop.stop_type == StopType.BAR:
                 continue
-            amount = self._get_stop_amount_f(stop, float(entry.price))
-            entry_price = float(entry.price)
+            # Decimal, then converted once: as a difference of floats, a stop
+            # 0.10 below 16.15 is 16.049999999999997, and a low of 16.05 does
+            # not reach it.
+            amount = self._get_stop_amount(stop, entry.price)
             if (
                 stop.pos_type == "long" and stop.stop_type == StopType.PROFIT
             ) or (
@@ -806,9 +812,9 @@ class Portfolio:
                     or stop.stop_type == StopType.TRAILING
                 )
             ):
-                stop_value = entry_price + amount
+                stop_value = float(entry.price + amount)
             else:
-                stop_value = entry_price - amount
+                stop_value = float(entry.price - amount)
             stop_data = _StopData(value=stop_value, stop=stop, entry=entry)
             self._stop_data[stop.id] = stop_data
             self._active_stops.setdefault(stop.symbol, []).append(stop_data)
@@ -1895,9 +1901,7 @@ class Portfolio:
         and also when the bar's close is not finite, mirroring how
         :meth:`.capture_bar` treats a halted or vendor-gapped bar as no bar
         at all. Price stops are NaN-safe by comparison semantics, but a BAR
-        stop resolves a fill price from the bar and aborted the run, and a
-        trailing stop's ratchet would poison its stop value with NaN --
-        ``max(nan, x)`` is ``nan`` -- disarming it for the rest of the run.
+        stop resolves a fill price from the bar and aborted the run.
         """
         if not price_scope.has_bar_on(symbol, date):
             return False
@@ -2171,10 +2175,15 @@ class Portfolio:
         stop_data = self._stop_data[stop.id]
         if stop.pos_type == "long":
             high = price_scope.fetch_float(stop.symbol, PriceType.HIGH)
-            amount = self._get_stop_amount_f(stop, high)
-            stop_data.value = max(high - amount, stop_data.value)
+            # The Decimal level is only needed when the stop moves.
+            if high - self._get_stop_amount_f(stop, high) > stop_data.value:
+                price = to_decimal(high)
+                amount = self._get_stop_amount(stop, price)
+                stop_data.value = max(float(price - amount), stop_data.value)
         else:
             low = price_scope.fetch_float(stop.symbol, PriceType.LOW)
-            amount = self._get_stop_amount_f(stop, low)
-            stop_data.value = min(low + amount, stop_data.value)
+            if low + self._get_stop_amount_f(stop, low) < stop_data.value:
+                price = to_decimal(low)
+                amount = self._get_stop_amount(stop, price)
+                stop_data.value = min(float(price + amount), stop_data.value)
         return None

@@ -2337,6 +2337,67 @@ def test_trigger_stop_when_bar_opens_past_stop(
     assert portfolio.orders[1].fill_price == expected_fill_price
 
 
+@pytest.mark.parametrize(
+    "pos_type, stop_type, percent, bars, expected",
+    [
+        ("long", "LOSS", None, [(16.15, 16.15), (16.05, 16.2)], "16.05"),
+        ("long", "LOSS", 45, [(16.6, 16.6), (9.13, 16.8)], "9.13"),
+        ("long", "PROFIT", None, [(16.05, 16.05), (16, 16.15)], "16.15"),
+        (
+            "long",
+            "TRAILING",
+            None,
+            [(16, 16), (16, 16.15), (16.05, 16.1)],
+            "16.05",
+        ),
+        ("short", "LOSS", None, [(16.05, 16.05), (16, 16.15)], "16.15"),
+        ("short", "PROFIT", None, [(16.15, 16.15), (16.05, 16.2)], "16.05"),
+        (
+            "short",
+            "TRAILING",
+            None,
+            [(16.1, 16.1), (16.05, 16.1), (16.1, 16.15)],
+            "16.15",
+        ),
+    ],
+)
+def test_trigger_stop_when_price_touches_stop(
+    pos_type, stop_type, percent, bars, expected
+):
+    # The last bar's low or high is exactly the stop, 0.10 (or 45%) away. As a
+    # difference of floats the stop would lie just past it: 16.15 - 0.10 is
+    # 16.049999999999997.
+    dates = [DATE_1, DATE_2, DATE_3][: len(bars)]
+    df = pd.DataFrame(bars, columns=["low", "high"])
+    df["symbol"], df["date"] = SYMBOL_1, dates
+    df = df.set_index(["symbol", "date"])
+    sym_end_index = {SYMBOL_1: 1}
+    price_scope = PriceScope(ColumnScope(df), sym_end_index, True)
+    stop = Stop(
+        id=1,
+        symbol=SYMBOL_1,
+        stop_type=StopType[stop_type],
+        pos_type=pos_type,
+        percent=None if percent is None else Decimal(percent),
+        points=Decimal("0.10") if percent is None else None,
+        bars=None,
+        fill_price=None,
+        limit_price=None,
+        exit_price=None,
+    )
+    portfolio = Portfolio(CASH)
+    enter = portfolio.buy if pos_type == "long" else portfolio.sell
+    entry_price = to_decimal(bars[0][0])
+    enter(DATE_1, SYMBOL_1, SHARES_1, entry_price, None, stops=(stop,))
+    for date in dates[1:]:
+        assert not portfolio.trades
+        sym_end_index[SYMBOL_1] += 1
+        portfolio.incr_bars()
+        portfolio.check_stops(date, price_scope)
+    assert len(portfolio.trades) == 1
+    assert portfolio.trades[0].exit == Decimal(expected)
+
+
 def test_trigger_long_loss_stop_when_slippage_then_market_price():
     df = pd.DataFrame(
         [
