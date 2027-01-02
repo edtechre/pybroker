@@ -21,6 +21,7 @@ from .fixtures import *  # noqa: F401
 from collections import defaultdict, deque
 from datetime import datetime
 from decimal import Decimal
+from pybroker.cache import disable_caches, enable_caches
 from pybroker.common import DataCol, FeeMode, PriceType, to_datetime
 from pybroker.config import StrategyConfig
 from pybroker.context import ExecContext, RotationContext
@@ -29,6 +30,7 @@ from pybroker.interval import compress
 from pybroker.model import model
 from pybroker.data import DataSource
 from pybroker.eval import EvalMetrics
+from pybroker.optimize import hyperparam
 from pybroker.parallel import get_parallel_config, parallel, set_parallel
 from pybroker.portfolio import (
     Order,
@@ -7508,6 +7510,93 @@ class TestStrategyIntervals:
         assert n_first == 2
         assert n_second == 0
         pd.testing.assert_frame_equal(first.portfolio, second.portfolio)
+
+
+class _AdjustableDataSource(DataSource):
+    """Halves prices when adjusted, by query argument or by instance."""
+
+    def __init__(self, df, auto_adjust=False):
+        super().__init__()
+        self._df = df
+        self._auto_adjust = auto_adjust
+
+    def _cache_source(self):
+        return f"{super()._cache_source()}:auto_adjust={self._auto_adjust}"
+
+    def _fetch_data(self, symbols, start_date, end_date, timeframe, adjust):
+        df = self._df[self._df["symbol"].isin(symbols)].copy()
+        if adjust or self._auto_adjust:
+            for col in ("open", "high", "low", "close"):
+                df[col] = df[col] / 2
+        return df
+
+
+@pytest.mark.parametrize("auto_adjust, adjust", [(False, "all"), (True, None)])
+@pytest.mark.parametrize("method", ["walkforward", "optimize"])
+def test_caches_when_price_adjustment_changes_then_not_reused(
+    data_source_df, scope, tmp_path, method, auto_adjust, adjust
+):
+    """Indicators and models computed from one set of prices must not be
+    served from the cache to a run on another."""
+    ind = indicator("cached_close", lambda data: data.close.copy())
+    load_or_train = []
+
+    def model_fn(symbol, train_data, *_):
+        # Trained models get a DataFrame, pretrained ones a start date.
+        load_or_train.append(symbol)
+        return FakeModel(symbol, np.zeros(1))
+
+    cached_model = model(
+        "cached_model",
+        model_fn,
+        predict_fn=lambda _m, df: np.zeros(len(df)),
+        pretrained=method == "optimize",
+    )
+    seen = []
+
+    def exec_fn(ctx):
+        seen.append((ctx.close[-1], ctx.indicator("cached_close")[-1]))
+
+    def run(auto_adjust, adjust):
+        seen.clear()
+        load_or_train.clear()
+        strategy = Strategy(
+            _AdjustableDataSource(data_source_df, auto_adjust),
+            START_DATE,
+            END_DATE,
+        )
+        lookback = hyperparam("lookback", default=5, low=5, high=10, step=5)
+        strategy.add_execution(
+            exec_fn,
+            "SPY",
+            indicators=ind,
+            models=cached_model,
+            hyperparams=[lookback],
+        )
+        if method == "walkforward":
+            strategy.walkforward(
+                windows=1, train_size=0.5, adjust=adjust, calc_bootstrap=False
+            )
+        else:
+            strategy.optimize(
+                lambda result: result.metrics.total_pnl,
+                train_size=0.5,
+                adjust=adjust,
+            )
+        closes, inds = zip(*seen)
+        np.testing.assert_array_equal(closes, inds)
+        return closes[-1], len(load_or_train)
+
+    enable_caches("adjust", str(tmp_path))
+    try:
+        raw_close, n_raw = run(False, None)
+        adj_close, n_adj = run(auto_adjust, adjust)
+        _, n_repeat = run(auto_adjust, adjust)
+    finally:
+        disable_caches()
+    assert adj_close == raw_close / 2
+    assert n_raw == n_adj == 1
+    assert n_repeat == 0
 
 
 def test_backtest_when_target_shares_exit_then_stops_disarmed(data_source_df):

@@ -165,6 +165,9 @@ class CacheDateFields:
             that were used to filter the cache data.
         days: Days (e.g. ``"mon"``, ``"tues"`` etc.) that were used to filter
             the cache data.
+        source: Identifies the :class:`pybroker.data.DataSource` and price
+            adjustment that the cache data was computed from, or ``None`` when
+            it was computed from a :class:`pandas.DataFrame`.
     """
 
     start_date: datetime
@@ -172,6 +175,7 @@ class CacheDateFields:
     tf_seconds: int
     between_time: Optional[tuple[str, str]]
     days: Optional[tuple[int]]
+    source: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -217,6 +221,9 @@ class IndicatorCacheKey:
     between_time: Optional[tuple[str, str]]
     days: Optional[tuple[int]]
     ind_name: str
+    # Without this, indicators computed from unadjusted prices are served to
+    # a run on adjusted prices, and likewise across data sources.
+    source: Optional[str] = None
 
     @classmethod
     def from_date_fields(
@@ -234,6 +241,7 @@ class IndicatorCacheKey:
             between_time=fields.between_time,
             days=fields.days,
             ind_name=ind_name,
+            source=fields.source,
         )
 
 
@@ -261,6 +269,8 @@ class ModelCacheKey:
     # described by CacheDateFields' train start/end, so their keys stay
     # lookahead-free (``None``).
     lookahead: Optional[int] = None
+    # See IndicatorCacheKey: a model is only valid for the data it was fit on.
+    source: Optional[str] = None
 
     @classmethod
     def from_date_fields(
@@ -286,6 +296,7 @@ class ModelCacheKey:
                 else tuple(sorted(pooled_symbols))
             ),
             lookahead=lookahead,
+            source=fields.source,
         )
 
 
