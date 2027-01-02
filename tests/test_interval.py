@@ -1212,6 +1212,19 @@ class TestCompressVwap:
         assert bars.vwap is not None
         assert bars.vwap[0] == pytest.approx(expected)
 
+    @pytest.mark.parametrize("interval", [5, "weekly"])
+    def test_missing_vwap_ignored_only_at_zero_volume(self, interval):
+        volume = np.arange(10.0)
+        df = self._df(volume)
+        df.loc[[0, 5], "vwap"] = np.nan
+
+        bars = compress_bars(df, interval, base_timeframe="1d")
+
+        expected = np.average(df["vwap"].iloc[1:5], weights=volume[1:5])
+        assert bars.vwap is not None
+        assert bars.vwap[0] == pytest.approx(expected)
+        assert np.isnan(bars.vwap[1])
+
     def test_zero_volume_falls_back_to_mean(self):
         bars = compress_bars(
             self._df(np.zeros(10)), "weekly", base_timeframe="1d"
